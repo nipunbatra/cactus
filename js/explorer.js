@@ -4,6 +4,8 @@
 import { Overlay } from "./overlay.js";
 import { sceneHTML, objectsHTML, textHTML, relationsHTML, reasoningHTML, formHTML, jsonHTML, linkListToOverlay, linkedBox, esc } from "./views.js";
 import { byId } from "./examples.js";
+import { renderAsk, renderAct, loadLang } from "./lang-views.js";
+import { hasAct } from "./agents.js";
 import * as mirage from "./mirage-client.js";
 
 const baked = new Map();
@@ -13,7 +15,7 @@ export async function loadBaked(id) {
 }
 export const live = new Map(); // id -> { describe, form, ms, lang }
 
-const TAB_LABELS = { scene: "Scene", objects: "Objects", masks: "Masks", text: "Text", relations: "Relations", form: "Decision", reasoning: "Reasoning", json: "JSON" };
+const TAB_LABELS = { scene: "Scene", objects: "Objects", masks: "Masks", text: "Text", relations: "Relations", form: "Decision", reasoning: "Reasoning", ask: "Ask ✦", act: "Act ⚡", json: "JSON" };
 const TAB_LAYERS = {
   scene: { boxes: true, masks: false, labels: true, text: false, relations: false, focus: false },
   objects: { boxes: true, masks: false, labels: true, text: false, relations: false, focus: false },
@@ -23,6 +25,8 @@ const TAB_LAYERS = {
   form: { boxes: false, masks: false, labels: false, text: false, relations: false, focus: true },
   reasoning: { boxes: true, masks: true, labels: true, text: false, relations: false, focus: false },
   json: { boxes: true, masks: true, labels: false, text: true, relations: false, focus: false },
+  ask: { boxes: true, masks: false, labels: true, text: true, relations: false, focus: false },
+  act: { boxes: true, masks: false, labels: true, text: true, relations: false, focus: false },
 };
 
 export class Explorer {
@@ -104,7 +108,7 @@ export class Explorer {
     const r = d?.describe;
     this.overlay.set(r || null, { animate });
     // counts on tabs
-    const n = { objects: r?.objects?.length, masks: r?.objects?.filter((o) => o.mask)?.length, text: r?.text?.length, relations: r?.relations?.length, form: d?.form ? Object.keys(d.form).length : 0 };
+    const n = { act: hasAct(this.current) ? "" : "", objects: r?.objects?.length, masks: r?.objects?.filter((o) => o.mask)?.length, text: r?.text?.length, relations: r?.relations?.length, form: d?.form ? Object.keys(d.form).length : 0 };
     this.root.querySelectorAll("[data-n]").forEach((s) => (s.textContent = n[s.dataset.n] ? n[s.dataset.n] : ""));
     // focus box for decisions
     let focus = null;
@@ -127,6 +131,16 @@ export class Explorer {
       if (ex.form) html = `<pre class="json" style="max-height:140px;margin-bottom:14px">${jsonHTML({ form: d.formSpec || ex.form })}</pre>` + html;
       if (ex.linkBox) html += `<p class="tiny muted">The highlighted box is the detected object whose name matches the chosen answer (linked by this page).</p>`;
     } else if (t === "json") html = `<pre class="json">${jsonHTML(d.form ? { ...r, form: d.form } : r)}</pre>`;
+    else if (t === "ask" || t === "act") {
+      const id = this.current;
+      this.body.innerHTML = `<p class="muted small">Loading…</p>`;
+      loadLang(id).then((baked) => {
+        if (this.current !== id || this.tab !== t) return;
+        const ctx = { id, result: r, form: d.form, baked, live: d.live };
+        (t === "ask" ? renderAsk : renderAct)(this.body, ctx);
+      });
+      return;
+    }
     this.body.innerHTML = html;
     linkListToOverlay(this.body, this.overlay);
   }

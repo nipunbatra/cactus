@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Language probe</title>
+<body style="font:13px ui-monospace,monospace;background:#111;color:#ddd;padding:12px">
+<div id="s"></div><pre id="o" style="white-space:pre-wrap"></pre>
+<script type="module">
+import * as llm from "../js/llm-client.js";
+import * as needle from "../js/needle-client.js";
+import { actPlan, ASK } from "../js/agents.js";
+const s = document.getElementById("s");
+llm.onStatus((x) => (s.textContent = "LLM " + JSON.stringify(x)));
+needle.onStatus((x) => (document.title = "needle " + x.phase));
+window.rec = async (id) => fetch(`../examples/results/${id}.json`).then((r) => r.json());
+window.act = async (id) => {
+  const d = await rec(id);
+  const plan = actPlan(id, d.describe.result, d.form?.result?.form);
+  if (!plan.gate.go) return { gate: plan.gate };
+  const r = await needle.run(plan.tools, plan.request);
+  return { gate: plan.gate, q: plan.request, ms: Math.round(r.ms), calls: r.result.function_calls, suppressed: r.result.suppressed_calls, conf: r.result.confidence };
+};
+window.ask = async (id, qi = 0, key = "qwen3-0.6b") => {
+  const d = await rec(id);
+  const record = llm.recordText(d.describe.result, d.form?.result?.form);
+  const q = ASK[id][qi];
+  const r = await llm.chat(key, llm.messagesFor(record, q, key));
+  return { q, a: r.text, ms: Math.round(r.ms), pt: r.promptTokens, nt: r.newTokens, dev: r.device + "/" + r.dtype };
+};
+</script>
+</body>

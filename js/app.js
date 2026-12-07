@@ -3,7 +3,8 @@ import { Explorer, loadBaked, live } from "./explorer.js";
 import { Overlay } from "./overlay.js";
 import { countsByName, esc } from "./views.js";
 import * as mirage from "./mirage-client.js";
-import { answer, suggestions } from "./reader.js";
+import { renderAsk, loadLang, fmtCall } from "./lang-views.js";
+import { ACT } from "./agents.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -111,6 +112,10 @@ const SKILL_DEFS = [
     text: "Relations and events refer to objects by <code>id</code>. That turns the record into a small graph a planner, a robot or an LLM can walk: <i>table on rug</i>, <i>lamp next to sofa</i>." },
   { key: "multilingual", ico: "文", blurb: "en de fr es it nl pl", tab: "scene", ex: ["dog-park", "polish-bakery", "paris-sign", "living-room"], languages: ["en", "de", "fr", "es", "it", "nl", "pl"],
     text: "Pass <code>language</code> and the whole record (scene, names, attributes) is written in German, French, Spanish, Italian, Dutch or Polish. Press a language button to re-run live." },
+  { key: "ask", ico: "?", blurb: "+ Qwen3-0.6B on WebGPU", tab: "ask", ex: ["receipt", "aqi-monitor", "campus-bikes", "medicine", "living-room", "traffic-junction"],
+    text: "General question answering. A small text-only LLM reads Mirage's record and answers in a sentence: <i>what is the total</i>, <i>what is the PM2.5 reading</i>, <i>how often should it be taken</i>. A 0-parameter rule reader answers beside it, so you can see where the LLM adds something and where it goes wrong." },
+  { key: "act", ico: "⚡", blurb: "+ Needle tool calls", tab: "act", ex: ["empty-office", "receipt", "ac-window", "medicine", "robot-table", "waste-bin"],
+    text: "Mirage's checks and OCR decide whether to act. Needle, Cactus's 35 MB tool-calling model, turns the request into a schema-valid call. Lights off, expense filed, reminder set. Low-confidence calls are withheld, and a grounding check blocks actions on objects Mirage never saw." },
 ];
 
 (function skills() {
@@ -118,14 +123,14 @@ const SKILL_DEFS = [
   $("#skill-sections").innerHTML = SKILL_DEFS.map((s, i) => `
     <div class="skill" id="try-${s.key}">
       <div class="skill-head">
-        <div><span class="cat">Skill ${i + 1} of 8</span><h3>${SKILLS[s.key]}</h3></div>
+        <div><span class="cat">Skill ${i + 1} of ${SKILL_DEFS.length}${i >= 8 ? " · with a language model" : ""}</span><h3>${SKILLS[s.key]}</h3></div>
         <p style="margin:0">${s.text}</p>
       </div>
       <div data-skill="${s.key}"></div>
     </div>`).join("");
   for (const s of SKILL_DEFS) {
     const el = $(`[data-skill="${s.key}"]`);
-    new Explorer(el, { examples: s.ex, tab: s.tab, languages: s.languages, tabs: ["scene", "objects", "masks", "text", "relations", "form", "json"] });
+    new Explorer(el, { examples: s.ex, tab: s.tab, languages: s.languages, tabs: ["scene", "objects", "masks", "text", "relations", "form", "ask", "act", "json"] });
   }
 })();
 
@@ -154,7 +159,7 @@ function cardAnswer(ex, d) {
       <div class="body">
         <span class="cat" style="color:${CATEGORIES[ex.cat].color}"><i style="background:${CATEGORIES[ex.cat].color}"></i>${CATEGORIES[ex.cat].label}</span>
         <h4>${esc(ex.title)}</h4>
-        <div class="chips" style="gap:4px">${ex.lab ? `<span class="tag tag-lab">lab</span>` : ""}${ex.skills.map((s) => `<span class="tag">${SKILLS[s]}</span>`).join("")}</div>
+        <div class="chips" style="gap:4px">${ex.lab ? `<span class="tag tag-lab">lab</span>` : ""}${ex.skills.map((s) => `<span class="tag">${SKILLS[s]}</span>`).join("")}<span class="tag">Ask</span>${ACT[ex.id] ? `<span class="tag">Act</span>` : ""}</div>
         <div class="answer" data-answer>…</div>
       </div>
     </button>`).join("");
@@ -162,6 +167,11 @@ function cardAnswer(ex, d) {
     const ex = byId[card.dataset.id];
     const d = await loadBaked(ex.id);
     $("[data-answer]", card).innerHTML = cardAnswer(ex, d) || "<span class='muted'>no result</span>";
+    if (ACT[ex.id]) loadLang(ex.id).then((L) => {
+      const c = L?.act?.result?.function_calls?.[0];
+      const line = !L?.act ? "" : !L.act.request ? `⚡ no action: ${esc(L.act.gate.why).slice(0, 60)}` : c ? (L.act.ground && !L.act.ground.ok ? `⚡ <s>${esc(fmtCall(c))}</s> blocked` : `⚡ <b>${esc(fmtCall(c))}</b>`) : "⚡ call withheld (low confidence)";
+      if (line) $("[data-answer]", card).insertAdjacentHTML("beforeend", `<br>${line}`);
+    });
     const th = $(".thumb", card), img = $("img", th);
     const ov = new Overlay(th, img, { interactive: false, layers: { boxes: true, masks: true, labels: false, text: true } });
     img.decode().then(() => ov.set(d?.describe?.result)).catch(() => ov.set(d?.describe?.result));
@@ -186,6 +196,12 @@ function cardAnswer(ex, d) {
     if (!modalExplorer) modalExplorer = new Explorer($("#modal-explorer"), { examples: [ex.id], thumbs: false, tab });
     else { modalExplorer.setTab(tab); modalExplorer.show(ex.id); }
     history.replaceState(null, "", `#app-${ex.id}`);
+  });
+  document.addEventListener("app:open", (e) => {
+    const card = $(`.app-card[data-id="${e.detail.id}"]`);
+    if (!card) return;
+    card.click();
+    if (e.detail.tab) setTimeout(() => modalExplorer?.setTab(e.detail.tab), 0);
   });
   $("#modal-close").addEventListener("click", () => modal.close());
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.close(); });
@@ -243,8 +259,9 @@ function cardAnswer(ex, d) {
   pick("attn");
 })();
 
-// widgets (built as separate modules; each exports mount(el))
-$$("[data-widget]").forEach((el) => whenVisible(el, async () => {
+// widgets (separate modules; each exports mount(el)). Mounted up front so the layout is stable
+// for anchor links; each widget starts its own GPU work only when it scrolls into view.
+$$("[data-widget]").forEach(async (el) => {
   try {
     const m = await import(`./widgets/${el.dataset.widget}.js`);
     m.mount(el);
@@ -252,7 +269,17 @@ $$("[data-widget]").forEach((el) => whenVisible(el, async () => {
     console.error(e);
     el.innerHTML = `<div class="widget"><p class="muted small">This interactive figure failed to load: ${esc(e.message)}</p></div>`;
   }
-}, "400px"));
+});
+
+// After lazy content settles, re-align the initial #hash target.
+if (location.hash && !location.hash.startsWith("#app-")) {
+  const t = document.querySelector(location.hash);
+  if (t) {
+    const timers = [300, 900, 1800].map((ms) => setTimeout(() => t.scrollIntoView(), ms));
+    const stop = () => timers.forEach(clearTimeout);
+    ["wheel", "touchstart", "keydown", "pointerdown"].forEach((ev) => addEventListener(ev, stop, { once: true, passive: true }));
+  }
+}
 
 // ---------------- 05 speed ----------------
 (function speed() {
@@ -300,35 +327,45 @@ $$("[data-widget]").forEach((el) => whenVisible(el, async () => {
   });
 })();
 
-// ---------------- 06 LLM ----------------
-(function llm() {
+// ---------------- 06 ASK ----------------
+(function ask() {
   const rows = [
     ["Question only", 9.3], ["Scene fields only", 28.1], ["Record, no trace", 33.1, "hi"], ["Record + reasoning trace", 31.3], ["Another image's record", 22.2],
   ];
   $("#vqa-chart").innerHTML = rows.map(([l, v, c]) => `<div class="hbar ${c || ""}"><span>${l}</span><span class="track"><span class="fill" style="width:${(v / 40) * 100}%">${v}</span></span></div>`).join("");
   const sel = $("#qa-example");
   sel.innerHTML = EXAMPLES.map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("");
-  sel.value = "campus-bikes";
-  let rec = null;
-  const log = $("#qa-log");
+  sel.value = "receipt";
   const setEx = async () => {
     const id = sel.value;
     $("#qa-img").src = `examples/${id}.jpg`;
-    const d = live.get(id) || (await loadBaked(id));
-    rec = d?.describe?.result;
-    log.innerHTML = "";
-    $("#qa-chips").innerHTML = suggestions(rec).map((q) => `<button class="chip" type="button">${esc(q)}</button>`).join("");
-  };
-  const ask = (q) => {
-    if (!q.trim()) return;
-    const a = answer(q, rec);
-    log.insertAdjacentHTML("beforeend", `<div class="qa-q">${esc(q)}</div><div class="qa-a">${esc(a.text)}<small>${esc(a.why)}</small></div>`);
-    log.scrollTop = log.scrollHeight;
+    const L = live.get(id);
+    const d = L || (await loadBaked(id));
+    const baked = await loadLang(id);
+    renderAsk($("#qa-panel"), { id, result: L ? L.describe.result : d?.describe?.result, form: L ? L.form?.result?.form : d?.form?.result?.form, baked, live: !!L });
   };
   sel.addEventListener("change", setEx);
-  $("#qa-chips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) ask(b.textContent); });
-  $("#qa-form").addEventListener("submit", (e) => { e.preventDefault(); ask($("#qa-input").value); $("#qa-input").value = ""; });
   whenVisible(sel, setEx);
+})();
+
+// ---------------- 07 ACT ----------------
+(function act() {
+  const grid = $("#act-grid");
+  const ids = Object.keys(ACT);
+  grid.innerHTML = ids.map((id) => `<button class="act-row" data-id="${id}"><img src="examples/thumb/${id}.jpg" alt="" loading="lazy"><span class="act-title">${esc(byId[id].title)}</span><span class="act-gate" data-gate>…</span><span class="act-call" data-call></span></button>`).join("");
+  whenVisible(grid, () => ids.forEach(async (id) => {
+    const L = await loadLang(id), row = grid.querySelector(`[data-id="${id}"]`);
+    if (!L?.act) return;
+    $("[data-gate]", row).innerHTML = `${L.act.gate.go ? "✓" : "✗"} ${esc(L.act.gate.why)}`;
+    const c = L.act.result?.function_calls?.[0], sup = L.act.result?.suppressed_calls?.[0];
+    $("[data-call]", row).innerHTML = !L.act.request ? `<span class="muted">no action</span>`
+      : c ? (L.act.ground && !L.act.ground.ok ? `<s>${esc(fmtCall(c))}</s> <span class="tag">blocked: not detected</span>` : `<b>${esc(fmtCall(c))}</b> <span class="tag">${L.act.result.confidence.toFixed(2)}</span>`)
+      : sup ? `<s class="muted">${esc(fmtCall(sup))}</s> <span class="tag">withheld ${L.act.result.confidence.toFixed(2)}</span>` : `<span class="muted">no call</span>`;
+  }));
+  grid.addEventListener("click", (e) => {
+    const r = e.target.closest(".act-row"); if (!r) return;
+    document.dispatchEvent(new CustomEvent("app:open", { detail: { id: r.dataset.id, tab: "act" } }));
+  });
 })();
 
 // ---------------- 07 playground ----------------
@@ -413,6 +450,8 @@ const result = JSON.parse(engine.UTF8ToString(out));`,
     ["Confident, wrong names", "camera-trap", "An IR nilgai was named <b>“horse”</b>, and the decision chose <b>dog (53%)</b>. A construction site gained a <b>“wheelchair”</b>. Names come from a 51M-parameter decoder, so verify them before acting."],
     ["Abstention is a feature, use it", "robot-table", "Asked which object to pick, the model chose <b>abstain at 72%</b>. In a robot loop, treat “-” as “ask again or move the camera”. Do not take the top choice anyway."],
     ["Rotated text is skipped", "bookshelf", "The reader works on horizontal lines. Vertical book spines produced <b>no text at all</b>. Rotate crops yourself if your domain needs it."],
+    ["A 0.6B reader still makes things up", "traffic-junction", "Reading Mirage's record, Qwen3-0.6B answered <b>“13 buses”</b> when 2 were detected. It said the air was <b>“healthy”</b> next to OCR reading UNHEALTHY, and it added a <b>$</b> to a rupee receipt. Show the record next to the answer, as this page does."],
+    ["Needle wants short, direct requests", "receipt", "Quoting the whole receipt with 8 tools led Needle to <b>withhold</b> its call (confidence 0.08). A gate that quotes just the merchant and TOTAL lines produced <b>add_expense(BLUE TOKAI CAFE, 412)</b> at 0.79."],
     ["The browser is the slow target", null, "Single-threaded WebAssembly takes about 1–1.5&nbsp;s per full record on a recent laptop, against 74&nbsp;ms on the S26 NPU. For live video in a browser, ask for fewer sections and fields, or send a smaller image."],
   ];
   $("#limits-grid").innerHTML = L.map(([t, id, body]) => `<div class="limit">${id ? `<button class="app-card" data-open="${id}" style="all:unset;cursor:pointer;display:block;margin:-16px -18px 12px;border-radius:14px 14px 0 0;overflow:hidden;aspect-ratio:16/7;background:#111"><img src="examples/thumb/${id}.jpg" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block"></button>` : ""}<h4>${t}</h4><p style="margin:0">${body}</p></div>`).join("");

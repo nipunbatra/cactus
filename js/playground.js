@@ -2,6 +2,8 @@
 // layer toggles, and the equivalent Python call.
 import { EXAMPLES, byId } from "./examples.js";
 import { Overlay } from "./overlay.js";
+import { renderAsk, renderAct } from "./lang-views.js";
+import { TOOLS, textRows } from "./agents.js";
 import { sceneHTML, objectsHTML, textHTML, relationsHTML, reasoningHTML, formHTML, jsonHTML, linkListToOverlay, esc } from "./views.js";
 import * as mirage from "./mirage-client.js";
 
@@ -71,7 +73,7 @@ export function mount(root) {
           <div class="busy"><div><div class="shimmer"></div><div data-busy>Running…</div></div></div>
         </div>
         <div class="panel">
-          <div class="tabs" role="tablist">${["scene", "objects", "text", "relations", "form", "reasoning", "json"].map((t) => `<button role="tab" data-tab="${t}" aria-selected="${t === st.tab}">${t === "form" ? "decision" : t}</button>`).join("")}</div>
+          <div class="tabs" role="tablist">${["scene", "objects", "text", "relations", "form", "reasoning", "ask", "act", "json"].map((t) => `<button role="tab" data-tab="${t}" aria-selected="${t === st.tab}">${t === "form" ? "decision" : t === "ask" ? "ask ✦" : t === "act" ? "act ⚡" : t}</button>`).join("")}</div>
           <div data-body><p class="muted">Press <b>Run Mirage</b>. The first run downloads the 23&nbsp;MB model and caches it. You can also drop or paste an image onto the picture.</p></div>
         </div>
       </div>
@@ -249,6 +251,8 @@ export function mount(root) {
     const r = st.result;
     if (!r) return;
     const t = st.tab;
+    if (t === "ask") { renderAsk(body, { id: st.exampleId || "custom", result: r, form: st.formResult, baked: null, live: true }); return; }
+    if (t === "act") { renderPgAct(); return; }
     body.innerHTML =
       t === "scene" ? sceneHTML(r, st.language) :
       t === "objects" ? objectsHTML(r) :
@@ -259,6 +263,34 @@ export function mount(root) {
       `<button class="btn sm ghost" data-copy style="margin-bottom:8px">Copy JSON</button><pre class="json">${jsonHTML(st.formResult ? { ...r, form: st.formResult } : r)}</pre>`;
     $("[data-copy]", body)?.addEventListener("click", () => navigator.clipboard.writeText(JSON.stringify(st.formResult ? { ...r, form: st.formResult } : r, null, 2)));
     linkListToOverlay(body, ov);
+  }
+
+  // ----- ACT with your own tools -----
+  const DEFAULT_TOOLS = ["set_lights", "set_ac", "send_alert", "create_ticket", "add_expense", "log_meter_reading", "set_reminder", "pick_object"];
+  st.actTools = st.actTools || JSON.stringify(DEFAULT_TOOLS.map((n) => TOOLS[n]), null, 1);
+  st.actInstr = st.actInstr || "";
+  function renderPgAct() {
+    const rows = textRows(st.result);
+    body.innerHTML = `
+      <p class="small" style="margin:0 0 8px">Write an instruction. If <i>quote OCR</i> is on, the text Mirage read is quoted into the request so Needle can pull values out of it. Edit the tools as JSON schemas. Needle does best with a short, direct instruction and a few tools.</p>
+      <input type="text" data-instr placeholder="e.g. Turn off the lights in the office." value="${esc(st.actInstr)}" aria-label="Instruction">
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin:8px 0"><input type="checkbox" data-quote ${rows.length ? "checked" : ""}> quote OCR text (${rows.length} line${rows.length === 1 ? "" : "s"})</label>
+      <details><summary class="small">Tools (${JSON.parse(st.actTools).length})</summary><textarea data-tools rows="10" aria-label="Tools JSON">${esc(st.actTools)}</textarea></details>
+      <button class="btn sm" data-go style="margin:10px 0">Build request</button>
+      <div data-out></div>`;
+    const go = () => {
+      st.actInstr = body.querySelector("[data-instr]").value.trim();
+      st.actTools = body.querySelector("[data-tools]").value;
+      let tools;
+      try { tools = JSON.parse(st.actTools); } catch (e) { body.querySelector("[data-out]").innerHTML = `<div class="callout">Tools JSON is invalid: ${esc(e.message)}</div>`; return; }
+      if (!st.actInstr) { body.querySelector("[data-out]").innerHTML = `<p class="muted small">Write an instruction first.</p>`; return; }
+      const quote = body.querySelector("[data-quote]").checked && rows.length;
+      const request = quote ? `${st.actInstr.replace(/[.\s]+$/, "")}: "${rows.slice(0, 16).join(" / ")}"` : st.actInstr;
+      const names = new Set((st.result.objects || []).map((o) => o.name.toLowerCase()));
+      const plan = { gate: { go: true, why: `your instruction · Mirage saw ${[...names].slice(0, 6).join(", ") || "no objects"}` }, request, tools, ground: null, ctx: { names } };
+      renderAct(body.querySelector("[data-out]"), { id: "custom", custom: plan, result: st.result, form: st.formResult, live: true });
+    };
+    body.querySelector("[data-go]").addEventListener("click", go);
   }
 
   loadExample(st.exampleId);

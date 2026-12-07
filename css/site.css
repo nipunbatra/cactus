@@ -390,3 +390,25 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 .app-card .tag { white-space: nowrap; }
 .app-card .body > * { align-self: stretch; text-align: left; }
 .app-card .chips { justify-content: flex-start; width: 100%; display: flex; }
+
+/* ---------- ask / act ---------- */
+.trace { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.trace li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; }
+.step-n { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font: 600 12px var(--f-mono); }
+.call { font: 600 13.5px/1.5 var(--f-mono); color: var(--accent-ink); background: var(--accent-soft); padding: 6px 10px; border-radius: 8px; margin-top: 4px; word-break: break-word; }
+.pipeline { display: flex; align-items: center; gap: 10px; margin: 30px 0 26px; flex-wrap: wrap; }
+.pipeline i { color: var(--ink-3); font-style: normal; font-size: 20px; }
+.pnode { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; min-width: 120px; }
+.pnode b { font: 400 21px/1.1 var(--f-display); }
+.pnode span { font: 11.5px var(--f-mono); color: var(--ink-3); }
+.pnode.hot { border-color: var(--heat-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--heat-2) 18%, transparent); }
+.pnode.hot2 { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.act-grid { display: grid; gap: 8px; }
+.act-row { display: grid; grid-template-columns: 72px minmax(140px, 1fr) minmax(0, 1.6fr) minmax(0, 1.6fr); gap: 14px; align-items: center; text-align: left; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 8px 12px 8px 8px; cursor: pointer; font-size: 13.5px; transition: border-color .15s, transform .15s; }
+.act-row:hover { border-color: var(--ink-3); transform: translateX(2px); }
+.act-row img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; }
+.act-title { font: 400 19px/1.15 var(--f-display); }
+.act-gate { color: var(--ink-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.act-call { font: 12.5px/1.45 var(--f-mono); word-break: break-word; }
+.act-call b { color: var(--accent-ink); font-weight: 600; }
+@media (max-width: 860px) { .act-row { grid-template-columns: 64px minmax(0, 1fr); } .act-row img { grid-row: span 3; width: 64px; } }

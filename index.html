@@ -30,7 +30,8 @@
       <a href="#applications">Applications</a>
       <a href="#inside">Inside</a>
       <a href="#speed">Speed</a>
-      <a href="#llm">+ LLM</a>
+      <a href="#llm">Ask</a>
+      <a href="#act">Act</a>
       <a href="#playground">Playground</a>
       <a href="#limits">Limits</a>
     </nav>
@@ -55,6 +56,7 @@
       <div class="hero-cta">
         <a class="btn" href="#playground">Try it on your own photo</a>
         <a class="btn ghost" href="#applications">32 applications →</a>
+        <a class="btn ghost" href="#act">See → Ask → Act</a>
         <button class="btn ghost" id="hero-load">Load model (23&nbsp;MB, cached)</button>
       </div>
       <div class="stats">
@@ -91,8 +93,8 @@
   <div class="wrap">
     <div class="prose">
       <span class="eyebrow"><span class="num">02</span> What it can do</span>
-      <h2>Eight skills, one 22&nbsp;MB file.</h2>
-      <p class="lede">Pick a skill to jump straight to it. Each demo shows real outputs, chosen to show both strengths and failures.</p>
+      <h2>Ten skills: eight from one 22&nbsp;MB file, two more with a language model.</h2>
+      <p class="lede">Pick a skill to jump straight to it. Skills 1–8 are Mirage alone. Skill 9 adds a small LLM that answers questions from Mirage’s record. Skill 10 adds Needle, which turns what Mirage sees into tool calls. Every demo shows real outputs, chosen to show both strengths and failures.</p>
     </div>
     <div class="skill-index" id="skill-index"></div>
     <div id="skill-sections"></div>
@@ -217,30 +219,47 @@
   </div>
 </section>
 
-<!-- ===================== 6 · LLM ===================== -->
+<!-- ===================== 6 · ASK ===================== -->
 <section class="chapter" id="llm">
   <div class="wrap two-col">
     <div class="prose">
-      <span class="eyebrow"><span class="num">06</span> Eyes for a text model</span>
+      <span class="eyebrow"><span class="num">06</span> Ask · eyes for a text model</span>
       <h2>Give a blind LLM a scene graph.</h2>
-      <p class="lede">Cactus tested whether Mirage's JSON is enough for a <i>text-only</i> model to answer visual questions. Qwen3-0.6B never sees pixels. It gets only the record, on 256 VQAv2 questions.</p>
-      <p>The matched record beats another image's record by 9 points (95% CI 4.9–13.2). So the JSON carries real visual information. The reasoning trace adds nothing reliable. And it is still far from a real VLM: “number” and “other” questions stay hard.</p>
+      <p class="lede">Mirage turns a photo into a small structured record. Any text model can then answer questions about the photo without seeing a single pixel. Here <b>Qwen3-0.6B</b>, the same model Cactus tested, runs <b>in your browser on WebGPU</b> and reads only that record.</p>
+      <p>The whole stack is 22&nbsp;MB of vision plus 570&nbsp;MB of language, and none of it leaves the device. It reads totals off receipts, PM2.5 values off monitors and doses off medicine labels, and counts detected bicycles. It also makes mistakes a bigger VLM would not. On our examples it counted 13 buses when Mirage had detected 2, and called the air “healthy” next to a screen reading UNHEALTHY.</p>
+      <p>Cactus measured this on 256 VQAv2 questions. The matched record beats another image’s record by 9 points (95% CI 4.9–13.2), so the JSON carries real visual information. The reasoning trace adds nothing reliable. “Number” and “other” questions stay hard.</p>
       <div class="hbar-chart" id="vqa-chart" style="margin-top:22px"></div>
-      <p class="tiny muted" style="margin-top:10px">VQA consensus score out of 100, from Cactus's structured-perception post.</p>
+      <p class="tiny muted" style="margin-top:10px">VQA consensus score out of 100, Qwen3-0.6B reading Mirage’s record. From Cactus’s structured-perception post.</p>
     </div>
     <div>
       <div class="widget">
-        <h4>Ask the record <span class="tag">no LLM, 0 parameters</span></h4>
-        <p class="small muted">Questions here are answered by about 60 lines of rules that only read Mirage's JSON for the chosen image. It is a stand-in for the text model, so you can see what the record does and does not hold.</p>
+        <h4>Ask any of the 32 images</h4>
         <select id="qa-example" aria-label="Image to ask about" style="margin:6px 0 10px"></select>
-        <div class="stage" style="border-radius:10px;overflow:hidden;margin-bottom:10px;background:#000"><img id="qa-img" alt="" style="max-height:220px"></div>
-        <div class="qa">
-          <div class="chips" id="qa-chips"></div>
-          <div class="qa-log" id="qa-log" aria-live="polite"></div>
-          <form id="qa-form" style="display:flex;gap:8px"><input type="text" id="qa-input" placeholder="e.g. how many bicycles? is there a window? what does the text say?" aria-label="Question"><button class="btn sm">Ask</button></form>
-        </div>
+        <div class="stage" style="border-radius:10px;overflow:hidden;margin-bottom:12px;background:#000"><img id="qa-img" alt="" style="max-height:240px;object-fit:contain"></div>
+        <div id="qa-panel"></div>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- ===================== 6b · ACT ===================== -->
+<section class="chapter" id="act">
+  <div class="wrap">
+    <div class="prose">
+      <span class="eyebrow"><span class="num">07</span> Act · from pixels to tool calls</span>
+      <h2>Mirage decides <i>whether</i>. Needle decides <i>how</i>.</h2>
+      <p class="lede">Cactus’s <b>Needle</b> is a 35&nbsp;MB tool-calling model that runs in the same WebAssembly engine as Mirage. Chain them and a camera becomes an agent: <i>see</i> the office is empty, <i>turn off</i> the lights. <i>Read</i> the receipt, <i>file</i> the expense. <i>Read</i> the medicine label, <i>set</i> the reminder. All of this happens in 57&nbsp;MB on the device.</p>
+      <p>The pattern that worked best in our tests has three steps. First, Mirage’s checks, detections and OCR form a visible <b>gate</b>. Second, the gate writes a short, direct request, quoting any text Needle needs to extract. Third, Needle returns a schema-valid call with a calibrated confidence, and withholds calls it doubts. A last <b>grounding check</b> blocks actions on things Mirage never saw, such as “pick up the apple” when no apple was detected.</p>
+    </div>
+    <div class="pipeline reveal" aria-hidden="true">
+      <div class="pnode"><b>Photo</b><span>camera · upload</span></div><i>→</i>
+      <div class="pnode hot"><b>Mirage</b><span>22 MB · see, read, check</span></div><i>→</i>
+      <div class="pnode"><b>Gate + request</b><span>evidence → instruction</span></div><i>→</i>
+      <div class="pnode hot2"><b>Needle</b><span>35 MB · tool call</span></div><i>→</i>
+      <div class="pnode"><b>Action</b><span>grounded, confident</span></div>
+    </div>
+    <div class="act-grid" id="act-grid"></div>
+    <p class="small muted" style="margin-top:14px">Click any row to open the full trace and re-run both models live. Tool schemas are written for this demo. The model outputs are real.</p>
   </div>
 </section>
 
@@ -248,7 +267,7 @@
 <section class="chapter" id="playground">
   <div class="wrap">
     <div class="prose">
-      <span class="eyebrow"><span class="num">07</span> Try it yourself</span>
+      <span class="eyebrow"><span class="num">08</span> Try it yourself</span>
       <h2>Your camera, your photos, your questions.</h2>
       <p class="lede">Pick an example, drop in a photo, paste from the clipboard or turn on your webcam. Choose which sections to return, write a decision form, pick a language. Everything runs locally. The panel also writes the matching Python call for you.</p>
     </div>
@@ -260,7 +279,7 @@
 <section class="chapter" id="deploy">
   <div class="wrap two-col">
     <div class="prose">
-      <span class="eyebrow"><span class="num">08</span> Ship it</span>
+      <span class="eyebrow"><span class="num">09</span> Ship it</span>
       <h2>Three lines in Python. One C call. One Web Worker.</h2>
       <p class="lede">The same <code>mirage.cact</code> file runs on every target. Needle (tool calling), Whistle (speech) and Mirage can share one engine, with separate weights.</p>
       <p>On first use the Python package downloads the engine and weights from pinned Hugging Face revisions and caches them. This page does the same in the browser: the 1.2&nbsp;MB <code>cactus.wasm</code> is SHA-256 checked, and both engine and weights go into the Cache Storage API.</p>
@@ -274,7 +293,7 @@
 <section class="chapter" id="limits">
   <div class="wrap">
     <div class="prose">
-      <span class="eyebrow"><span class="num">09</span> Honest limits</span>
+      <span class="eyebrow"><span class="num">10</span> Honest limits</span>
       <h2>What we saw go wrong.</h2>
       <p class="lede">All of these come from the 32 examples on this page. A 51M-parameter model has real blind spots. Knowing them is how you decide where to deploy it.</p>
     </div>

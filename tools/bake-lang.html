@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bake language results</title>
+<body style="font:13px ui-monospace,monospace;background:#111;color:#ddd;padding:16px">
+<h3>Bake: Qwen3-0.6B answers (ASK) + Needle tool calls (ACT) on top of baked Mirage records</h3>
+<div id="s"></div><pre id="log"></pre>
+<script type="module">
+import * as llm from "../js/llm-client.js";
+import * as needle from "../js/needle-client.js";
+import { EXAMPLES } from "../js/examples.js";
+import { ASK, actPlan, groundCheck } from "../js/agents.js";
+const KEY = "qwen3-0.6b";
+const s = document.getElementById("s"), log = document.getElementById("log");
+llm.onStatus((x) => (s.textContent = `LLM ${x.phase} ${(x.loaded / 1e6).toFixed(0)}/${(x.total / 1e6).toFixed(0)} MB ${x.device || ""}`));
+const only = new URLSearchParams(location.search).get("only");
+window.bakeLog = []; window.bakeDone = false;
+const say = (l) => { log.textContent += l + "\n"; window.bakeLog.push(l); };
+for (const ex of EXAMPLES.filter((e) => !only || only.split(",").includes(e.id))) {
+  const d = await fetch(`../examples/results/${ex.id}.json`).then((r) => r.json());
+  const r = d.describe.result, form = d.form?.result?.form;
+  const out = { id: ex.id, baked: new Date().toISOString(), ask: null, act: null };
+  try {
+    const record = llm.recordText(r, form);
+    const qa = [];
+    for (const q of ASK[ex.id] || []) {
+      const a = await llm.chat(KEY, llm.messagesFor(record, q, KEY));
+      qa.push({ q, a: a.text, ms: Math.round(a.ms), promptTokens: a.promptTokens });
+    }
+    out.ask = { model: "Qwen3-0.6B", device: llm.status.device, dtype: llm.status.dtype, record, qa };
+    say(`${ex.id} ASK: ${qa.map((x) => x.a).join(" | ").slice(0, 160)}`);
+    const plan = actPlan(ex.id, r, form);
+    if (plan) {
+      out.act = { gate: plan.gate, request: plan.request, tools: plan.tools.map((t) => t.name) };
+      if (plan.request) {
+        const n = await needle.run(plan.tools, plan.request);
+        out.act.result = n.result; out.act.ms = Math.round(n.ms);
+        const call = n.result.function_calls?.[0];
+        out.act.ground = call ? groundCheck(plan, call) : null;
+      }
+      say(`${ex.id} ACT: ${plan.request ? JSON.stringify(out.act.result.function_calls?.[0] || { suppressed: out.act.result.suppressed_calls?.[0] }) : "gate: " + plan.gate.why}`);
+    }
+    await fetch(`/save/${ex.id}--lang`, { method: "POST", body: JSON.stringify(out) });
+  } catch (e) { say(`${ex.id} ERROR ${e.message}`); }
+}
+window.bakeDone = true; say("DONE");
+</script>
+</body>

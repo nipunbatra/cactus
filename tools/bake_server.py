@@ -24,7 +24,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
-        m = re.fullmatch(r"/save/([a-z0-9-]+)", self.path)
+        m = re.fullmatch(r"/save/([a-z0-9-]+(?:--lang)?)", self.path)
         if not m:
             self.send_error(404)
             return

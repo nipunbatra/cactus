@@ -27,6 +27,8 @@ export const SKILLS = {
   decide: "Decide",
   relate: "Relate",
   multilingual: "Multilingual",
+  ask: "Ask (LLM)",
+  act: "Act (tool calls)",
 };
 
 export const EXAMPLES = [

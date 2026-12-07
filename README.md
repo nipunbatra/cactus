@@ -8,6 +8,8 @@ An interactive narrative, gallery and playground for **[Mirage](https://cactusco
 - **WebGPU explainers** of the architecture: HConvGLU (Walsh–Hadamard plus banded mixing), 2-bit codebook quantization, prototype masks, class-free detection heads, and CTC decoding over overlapping windows.
 - **Speed benchmark** of your device against the published Galaxy S26 numbers.
 - **"Ask the record"**: a 0-parameter rule-based reader that shows what Mirage's JSON can answer, next to Cactus's Qwen3-0.6B VQA results.
+- **Ask:** Qwen3-0.6B runs in the browser on WebGPU with Transformers.js and answers questions from Mirage's record (96 pre-computed answers, or ask live).
+- **Act:** Mirage gates and fills requests for Needle, Cactus's 35 MB tool-calling model, in 19 see-and-do pipelines, with confidence withholding and a grounding check.
 - **Playground:** upload, paste, drag or webcam (live loop), every `cactus_describe` option, a form builder, and the equivalent Python code.
 - **Honest limits** observed on the examples.
 
