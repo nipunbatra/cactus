@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bake Mirage results</title>
+<body style="font:13px ui-monospace,monospace;background:#111;color:#ddd;padding:16px">
+<h3>Bake: run real Mirage on every example, save to examples/results/</h3>
+<div id="s"></div>
+<pre id="log"></pre>
+<script type="module">
+import { describe, onStatus, DEFAULT_OPTIONS } from "../js/mirage-client.js";
+import { EXAMPLES } from "../js/examples.js";
+const s = document.getElementById("s"), log = document.getElementById("log");
+onStatus((st) => (s.textContent = `${st.phase} ${st.label || ""} ${(st.received / 1e6).toFixed(1)} MB`));
+const only = new URLSearchParams(location.search).get("only");
+const list = only ? EXAMPLES.filter((e) => only.split(",").includes(e.id)) : EXAMPLES;
+const ua = navigator.userAgent;
+window.bakeDone = false;
+window.bakeLog = [];
+for (const ex of list) {
+  const img = new Image();
+  img.src = `../examples/${ex.id}.jpg`;
+  await img.decode();
+  const entry = { id: ex.id, baked: new Date().toISOString(), userAgent: ua, maxSide: 768 };
+  try {
+    const full = await describe(img, { options: DEFAULT_OPTIONS, language: ex.language, keywords: ex.keywords });
+    entry.describe = { options: DEFAULT_OPTIONS, language: ex.language || null, ms: Math.round(full.ms), width: full.width, height: full.height, result: full.result };
+    if (ex.language) {
+      const en = await describe(img, { options: { sections: ["scene", "objects", "reasoning"], fields: ["bbox", "score", "description"] } });
+      entry.english = { ms: Math.round(en.ms), result: en.result };
+    }
+    if (ex.form) {
+      const opts = { sections: ["objects"], fields: ["bbox", "score"], form: ex.form };
+      const f = await describe(img, { options: opts, keywords: ex.keywords });
+      entry.form = { options: opts, ms: Math.round(f.ms), result: f.result };
+    }
+    await fetch(`/save/${ex.id}`, { method: "POST", body: JSON.stringify(entry) });
+    const line = `${ex.id}: ${entry.describe.ms} ms, ${entry.describe.result.objects?.length || 0} objects, ${entry.describe.result.text?.length || 0} text, form=${entry.form ? JSON.stringify(Object.fromEntries(Object.entries(entry.form.result.form || {}).map(([k, v]) => [k, v.value]))) : "-"}`;
+    log.textContent += line + "\n";
+    window.bakeLog.push(line);
+  } catch (e) {
+    log.textContent += `${ex.id}: ERROR ${e.message}\n`;
+    window.bakeLog.push(`${ex.id}: ERROR ${e.message}`);
+  }
+}
+window.bakeDone = true;
+log.textContent += "DONE\n";
+</script>
+</body>

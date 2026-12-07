@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mirage probe</title>
+<body style="font:13px ui-monospace,monospace;background:#111;color:#ddd">
+<div id="s">idle</div>
+<pre id="o" style="white-space:pre-wrap"></pre>
+<script type="module">
+import { describe, onStatus, DEFAULT_OPTIONS, restart } from "../js/mirage-client.js";
+window.restart = restart;
+const s = document.getElementById("s"), o = document.getElementById("o");
+onStatus((st) => (s.textContent = JSON.stringify(st)));
+async function img(src) { const i = new Image(); i.src = src; await i.decode(); return i; }
+window.probe = async (id, extra = {}, language, keywords, reset) => {
+  const i = await img(`../examples/${id}.jpg`);
+  try {
+    const r = await describe(i, { options: { ...DEFAULT_OPTIONS, ...extra }, language, keywords, reset });
+    window.last = r;
+    return r;
+  } catch (e) { return { error: e.message }; }
+};
+window.short = (r) => JSON.stringify(r, (k, v) => (Array.isArray(v) && v.length > 12 && typeof v[0] === "number" ? `[${v.length} nums]` : v)).slice(0, 6000);
+</script>
+</body>
