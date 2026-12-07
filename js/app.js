@@ -1,10 +1,15 @@
 import { EXAMPLES, CATEGORIES, SKILLS, byId } from "./examples.js";
-import { Explorer, loadBaked, live } from "./explorer.js";
+import { Explorer, runMirage, getLive } from "./explorer.js";
 import { Overlay } from "./overlay.js";
 import { countsByName, esc } from "./views.js";
 import * as mirage from "./mirage-client.js";
-import { renderAsk, loadLang, fmtCall } from "./lang-views.js";
-import { ACT } from "./agents.js";
+import { renderAsk, fmtCall } from "./lang-views.js";
+import { ACT, actPlan, groundCheck } from "./agents.js";
+import * as needle from "./needle-client.js";
+
+// Start fetching Mirage (23 MB, cached after the first visit) as soon as the page is idle:
+// every figure on this page is computed live on the visitor's device.
+(window.requestIdleCallback || ((f) => setTimeout(f, 600)))(() => mirage.preload());
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -61,26 +66,34 @@ function whenVisible(el, fn, margin = "300px") {
   $("#hero-load").addEventListener("click", load);
 })();
 
-// ---------------- hero ----------------
+// ---------------- hero (live) ----------------
 (async function hero() {
   const ids = ["living-room", "receipt", "traffic-junction", "kitchen-appliances", "aqi-monitor", "polish-bakery", "construction-site"];
   const stage = $("#hero-stage"), img = $("#hero-img");
   const ov = new Overlay(stage, img, { layers: { boxes: true, masks: true, labels: true, text: true } });
-  const dots = $("#hero-dots");
+  const dots = $("#hero-dots"), cap = $("#hero-cap");
   dots.innerHTML = ids.map((id, i) => `<button aria-label="${esc(byId[id].title)}" data-i="${i}"></button>`).join("");
-  let i = 0, timer;
+  let i = 0, timer, token = 0;
+  const status = () => {
+    const s = mirage.status;
+    return s.phase === "loading" ? `downloading Mirage ${(s.received / 1e6).toFixed(1)} / 23 MB…` : "running Mirage on your device…";
+  };
   const show = async (k) => {
+    const my = ++token;
     i = (k + ids.length) % ids.length;
     const id = ids[i];
     $$("button", dots).forEach((b, j) => b.classList.toggle("on", j === i));
-    const d = await loadBaked(id);
+    ov.set(null);
     img.src = `examples/${id}.jpg`;
     await img.decode().catch(() => {});
-    ov.set(d?.describe?.result, { animate: true });
-    const c = d ? countsByName(d.describe.result).length : 0;
-    $("#hero-cap").innerHTML = `<b>${esc(byId[id].title)}</b> · ${d?.describe?.result?.objects?.length || 0} objects, ${c} kinds, ${d?.describe?.result?.text?.length || 0} text lines`;
+    cap.innerHTML = `<b>${esc(byId[id].title)}</b> · ${status()}`;
+    const v = await runMirage(img, id).catch(() => null);
+    if (my !== token || !v) return;
+    ov.set(v.result, { animate: true });
+    cap.innerHTML = `<b>${esc(byId[id].title)}</b> · <span class="live-dot"></span>live: ${v.result.objects?.length || 0} objects, ${v.result.text?.length || 0} text lines in ${Math.round(v.ms)} ms on your device`;
   };
-  const loop = () => { clearInterval(timer); timer = setInterval(() => show(i + 1), 5200); };
+  mirage.onStatus((s) => { if (s.phase === "loading" && !getLive(ids[i])) cap.innerHTML = `<b>${esc(byId[ids[i]].title)}</b> · ${status()}`; });
+  const loop = () => { clearInterval(timer); timer = setInterval(() => show(i + 1), 6500); };
   dots.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { show(+b.dataset.i); loop(); } });
   stage.addEventListener("pointerenter", () => clearInterval(timer));
   stage.addEventListener("pointerleave", loop);
@@ -135,20 +148,6 @@ const SKILL_DEFS = [
 })();
 
 // ---------------- 03 gallery ----------------
-function cardAnswer(ex, d) {
-  if (!d) return "";
-  const r = d.describe?.result || {};
-  const bits = [];
-  const form = d.form?.result?.form || {};
-  for (const [k, v] of Object.entries(form)) {
-    if (v.probabilities && v.value != null && isNaN(+v.value)) { bits.push(`${esc(k)}: <b>${esc(v.value)}</b> ${Math.round((v.probabilities[v.value] || 0) * 100)}%`); break; }
-    if (v.probabilities && v.value == null) { bits.push(`${esc(k)}: <b>abstained</b>`); break; }
-  }
-  if (ex.skills.includes("ocr") && r.text?.length) bits.push(`reads “${esc(r.text.map((t) => t.string).filter((s) => s.length > 2).slice(0, 2).join(" · "))}”`);
-  else { const c = countsByName(r).slice(0, 2); if (c.length) bits.push(c.map(([n, k]) => `${esc(n)} ×${k}`).join(", ")); }
-  return bits.join("<br>");
-}
-
 (function gallery() {
   const filters = [["all", "All 32"], ["lab", "Sustainability lab picks"], ...Object.entries(CATEGORIES).map(([k, v]) => [k, v.label])];
   let active = "all";
@@ -160,22 +159,10 @@ function cardAnswer(ex, d) {
         <span class="cat" style="color:${CATEGORIES[ex.cat].color}"><i style="background:${CATEGORIES[ex.cat].color}"></i>${CATEGORIES[ex.cat].label}</span>
         <h4>${esc(ex.title)}</h4>
         <div class="chips" style="gap:4px">${ex.lab ? `<span class="tag tag-lab">lab</span>` : ""}${ex.skills.map((s) => `<span class="tag">${SKILLS[s]}</span>`).join("")}<span class="tag">Ask</span>${ACT[ex.id] ? `<span class="tag">Act</span>` : ""}</div>
-        <div class="answer" data-answer>…</div>
+        <p class="small muted" style="margin:0">${esc(ex.story.split(". ")[0])}.</p>
+        <div class="answer">▶ open to run it live</div>
       </div>
     </button>`).join("");
-  $$(".app-card").forEach((card) => whenVisible(card, async () => {
-    const ex = byId[card.dataset.id];
-    const d = await loadBaked(ex.id);
-    $("[data-answer]", card).innerHTML = cardAnswer(ex, d) || "<span class='muted'>no result</span>";
-    if (ACT[ex.id]) loadLang(ex.id).then((L) => {
-      const c = L?.act?.result?.function_calls?.[0];
-      const line = !L?.act ? "" : !L.act.request ? `⚡ no action: ${esc(L.act.gate.why).slice(0, 60)}` : c ? (L.act.ground && !L.act.ground.ok ? `⚡ <s>${esc(fmtCall(c))}</s> blocked` : `⚡ <b>${esc(fmtCall(c))}</b>`) : "⚡ call withheld (low confidence)";
-      if (line) $("[data-answer]", card).insertAdjacentHTML("beforeend", `<br>${line}`);
-    });
-    const th = $(".thumb", card), img = $("img", th);
-    const ov = new Overlay(th, img, { interactive: false, layers: { boxes: true, masks: true, labels: false, text: true } });
-    img.decode().then(() => ov.set(d?.describe?.result)).catch(() => ov.set(d?.describe?.result));
-  }, "200px"));
   $("#filters").addEventListener("click", (e) => {
     const b = e.target.closest("[data-f]"); if (!b) return;
     active = b.dataset.f;
@@ -337,12 +324,15 @@ if (location.hash && !location.hash.startsWith("#app-")) {
   sel.innerHTML = EXAMPLES.map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("");
   sel.value = "receipt";
   const setEx = async () => {
-    const id = sel.value;
-    $("#qa-img").src = `examples/${id}.jpg`;
-    const L = live.get(id);
-    const d = L || (await loadBaked(id));
-    const baked = await loadLang(id);
-    renderAsk($("#qa-panel"), { id, result: L ? L.describe.result : d?.describe?.result, form: L ? L.form?.result?.form : d?.form?.result?.form, baked, live: !!L });
+    const id = sel.value, img = $("#qa-img");
+    img.src = `examples/${id}.jpg`;
+    $("#qa-panel").innerHTML = `<p class="small muted">Step 1: Mirage is reading this image on your device…</p>`;
+    try {
+      const v = await runMirage(img, id);
+      if (sel.value !== id) return;
+      renderAsk($("#qa-panel"), { id, result: v.result, form: v.form });
+      $("#qa-panel").insertAdjacentHTML("afterbegin", `<p class="tiny muted" style="margin:0 0 8px">Step 1 done: Mirage read the image in ${Math.round(v.ms)} ms. Step 2: ask the LLM.</p>`);
+    } catch (e) { $("#qa-panel").innerHTML = `<div class="callout">Mirage failed: ${esc(e.message)}</div>`; }
   };
   sel.addEventListener("change", setEx);
   whenVisible(sel, setEx);
@@ -352,19 +342,34 @@ if (location.hash && !location.hash.startsWith("#app-")) {
 (function act() {
   const grid = $("#act-grid");
   const ids = Object.keys(ACT);
-  grid.innerHTML = ids.map((id) => `<button class="act-row" data-id="${id}"><img src="examples/thumb/${id}.jpg" alt="" loading="lazy"><span class="act-title">${esc(byId[id].title)}</span><span class="act-gate" data-gate>…</span><span class="act-call" data-call></span></button>`).join("");
-  whenVisible(grid, () => ids.forEach(async (id) => {
-    const L = await loadLang(id), row = grid.querySelector(`[data-id="${id}"]`);
-    if (!L?.act) return;
-    $("[data-gate]", row).innerHTML = `${L.act.gate.go ? "✓" : "✗"} ${esc(L.act.gate.why)}`;
-    const c = L.act.result?.function_calls?.[0], sup = L.act.result?.suppressed_calls?.[0];
-    $("[data-call]", row).innerHTML = !L.act.request ? `<span class="muted">no action</span>`
-      : c ? (L.act.ground && !L.act.ground.ok ? `<s>${esc(fmtCall(c))}</s> <span class="tag">blocked: not detected</span>` : `<b>${esc(fmtCall(c))}</b> <span class="tag">${L.act.result.confidence.toFixed(2)}</span>`)
-      : sup ? `<s class="muted">${esc(fmtCall(sup))}</s> <span class="tag">withheld ${L.act.result.confidence.toFixed(2)}</span>` : `<span class="muted">no call</span>`;
-  }));
-  grid.addEventListener("click", (e) => {
-    const r = e.target.closest(".act-row"); if (!r) return;
-    document.dispatchEvent(new CustomEvent("app:open", { detail: { id: r.dataset.id, tab: "act" } }));
+  grid.innerHTML = ids.map((id) => `<div class="act-row" data-id="${id}" role="group">
+      <img src="examples/thumb/${id}.jpg" alt="" loading="lazy">
+      <span class="act-title">${esc(byId[id].title)}</span>
+      <span class="act-gate" data-gate>Mirage checks the photo, then Needle may call ${ACT[id].tools.map((t) => `<code>${t}</code>`).join(", ")}</span>
+      <span class="act-call" data-call><button class="btn sm" data-go>▶ Run see → act</button> <button class="btn sm ghost" data-open>details</button></span>
+    </div>`).join("");
+  const imgs = {};
+  grid.addEventListener("click", async (e) => {
+    const row = e.target.closest(".act-row");
+    if (!row) return;
+    const id = row.dataset.id;
+    if (e.target.closest("[data-open]")) { document.dispatchEvent(new CustomEvent("app:open", { detail: { id, tab: "act" } })); return; }
+    if (!e.target.closest("[data-go]")) return;
+    const call = $("[data-call]", row), gate = $("[data-gate]", row);
+    call.innerHTML = `<span class="muted">1/2 Mirage is looking…</span>`;
+    try {
+      const img = imgs[id] || (imgs[id] = Object.assign(new Image(), { src: `examples/${id}.jpg` }));
+      const v = await runMirage(img, id);
+      const plan = actPlan(id, v.result, v.form);
+      gate.innerHTML = `${plan.gate.go ? "✓" : "✗"} ${esc(plan.gate.why)} <span class="tiny muted">(Mirage ${Math.round(v.ms)} ms)</span>`;
+      if (!plan.gate.go) { call.innerHTML = `<span class="muted">no action: the gate stayed closed</span> <button class="btn sm ghost" data-open>details</button>`; return; }
+      call.innerHTML = `<span class="muted">2/2 Needle is deciding…</span>`;
+      const r = await needle.run(plan.tools, plan.request);
+      const c = r.result.function_calls?.[0], sup = r.result.suppressed_calls?.[0], g = c ? groundCheck(plan, c) : null;
+      call.innerHTML = (c ? (g && !g.ok ? `<s>${esc(fmtCall(c))}</s> <span class="tag">blocked: not detected</span>` : `<b>${esc(fmtCall(c))}</b> <span class="tag">${r.result.confidence.toFixed(2)}</span>`)
+        : sup ? `<s class="muted">${esc(fmtCall(sup))}</s> <span class="tag">withheld ${r.result.confidence.toFixed(2)}</span>` : `<span class="muted">no call</span>`)
+        + ` <span class="tiny muted">${Math.round(r.ms)} ms</span> <button class="btn sm ghost" data-open>details</button>`;
+    } catch (err) { call.innerHTML = `<span class="muted">error: ${esc(err.message)}</span>`; }
   });
 })();
 

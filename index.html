@@ -84,7 +84,7 @@
       <p>Each object comes with a box, a confidence, attributes and a mask. Objects that are one entity share an <code>id</code>, so two curtains of one window come back as a single thing. Relations point at those ids. Object names come from a language decoder, not from a fixed list of detector classes. That is why the model can say <i>“coffee maker”</i> or <i>“smoke plume”</i> without anyone defining those labels.</p>
     </div>
     <div id="explorer-main" class="reveal" style="margin-top:34px"></div>
-    <p class="small muted" style="margin-top:12px">Every result on this page is real output from the released 2-bit model, computed in a browser with the same WebAssembly engine you can run here. Every photo is AI-generated for this demo. Hover the image or the lists to link them, or press <b>Run live</b> to recompute on your own device.</p>
+    <p class="small muted" style="margin-top:12px"><b>Nothing on this page is pre-computed.</b> Your browser downloads the 22&nbsp;MB model once (it is cached after that), and every box, mask, line of text and decision you see is computed right now on your device by Cactus’s WebAssembly engine. Each figure runs when it scrolls into view. Open the <b>JSON</b> tab to see the exact request and response. Every photo is AI-generated for this demo.</p>
   </div>
 </section>
 
@@ -108,7 +108,7 @@
       <span class="eyebrow"><span class="num">03</span> Applications</span>
       <h2>Thirty-two jobs for a model that fits in an email.</h2>
       <p class="lede">A model this small can run where cameras already are: meter cupboards, rooftops, pole cameras, phones, robots, field sensors. Many of these come from sustainability and energy research: meters, appliance labels, kilns, air-quality monitors and building energy waste. Others test different kinds of task.</p>
-      <p>Open any card to see the full record, the decision form and its probabilities, then re-run it live. Failures are left in on purpose.</p>
+      <p>Open any card and Mirage runs on it live. You get the full record, the decision form with its probabilities, questions to ask the LLM, and an action to try. Failures are left in on purpose.</p>
     </div>
     <div class="filters" id="filters" role="toolbar" aria-label="Filter applications"></div>
     <div class="gallery" id="gallery"></div>
@@ -259,7 +259,7 @@
       <div class="pnode"><b>Action</b><span>grounded, confident</span></div>
     </div>
     <div class="act-grid" id="act-grid"></div>
-    <p class="small muted" style="margin-top:14px">Click any row to open the full trace and re-run both models live. Tool schemas are written for this demo. The model outputs are real.</p>
+    <p class="small muted" style="margin-top:14px">Press <b>Run see → act</b> to chain both models live on your device: Mirage first (about 1 s), then Needle (about 0.3 s, and a 35&nbsp;MB download the first time). Open <b>details</b> to edit the request and see Needle’s raw response. The tool schemas are written for this demo.</p>
   </div>
 </section>
 
