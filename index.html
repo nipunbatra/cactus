@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mirage, in your browser</title>
-<meta name="description" content="An interactive, unofficial tour of Mirage — Cactus Compute's 22 MB vision model that describes, detects, segments, reads and decides — running live in your browser with WebAssembly, plus WebGPU explainers of how it works.">
-<meta property="og:title" content="Mirage, in your browser">
-<meta property="og:description" content="A 22 MB vision model that sees, reads and decides — running live on your device. Dozens of applications, a playground, and the model's insides, explained.">
+<title>Mirage Playground</title>
+<meta name="description" content="Try Mirage, Cactus Compute's 22 MB vision model, live in your browser: detect, segment, read text, describe, decide, ask questions with a small LLM, and call tools. Nothing leaves your device.">
+<meta property="og:title" content="Mirage Playground">
+<meta property="og:description" content="A 22 MB vision model running live in your browser. Pick an image, pick a task, press run.">
 <meta property="og:image" content="examples/living-room.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23ff8a3d'/%3E%3Cstop offset='.5' stop-color='%23e2457a'/%3E%3Cstop offset='1' stop-color='%237b5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%2317191c'/%3E%3Cpath d='M5 19c3-3 5-3 7 0s4 3 7 0 5-3 8 0' stroke='url(%23g)' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Cpath d='M5 13c3-3 5-3 7 0s4 3 7 0 5-3 8 0' stroke='url(%23g)' stroke-width='2.6' fill='none' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,347 +14,59 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;450;550;600;650&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="preconnect" href="https://huggingface.co" crossorigin>
 <link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/play.css">
 </head>
-<body>
-<a class="skip" href="#main">Skip to main content</a>
+<body class="play">
 
-<header class="topbar" id="topbar">
-  <div class="wrap">
-    <a class="brand" href="#top">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset=".5" stop-color="#e2457a"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="#17191c"/><path d="M5 19c3-3 5-3 7 0s4 3 7 0 5-3 8 0" stroke="url(#lg)" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M5 13c3-3 5-3 7 0s4 3 7 0 5-3 8 0" stroke="url(#lg)" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".55"/></svg>
-      Mirage <small>in your browser</small>
-    </a>
-    <nav class="topnav" aria-label="Sections">
-      <a href="#one-pass">One pass</a>
-      <a href="#skills">Skills</a>
-      <a href="#applications">Applications</a>
-      <a href="#inside">Inside</a>
-      <a href="#speed">Speed</a>
-      <a href="#llm">Ask</a>
-      <a href="#act">Act</a>
-      <a href="#playground">Playground</a>
-      <a href="#limits">Limits</a>
-    </nav>
-    <button class="model-pill" id="model-pill" data-phase="idle" title="Download the model (≈23 MB) and keep it cached"><span class="dot"></span><span data-text>Model not loaded</span></button>
-    <button class="theme-btn" id="theme-btn" aria-label="Toggle dark mode">◐</button>
-  </div>
-  <div class="progress" id="progress"></div>
+<header class="pbar">
+  <a class="pbrand" href="./">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset=".5" stop-color="#e2457a"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="#17191c"/><path d="M5 19c3-3 5-3 7 0s4 3 7 0 5-3 8 0" stroke="url(#lg)" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M5 13c3-3 5-3 7 0s4 3 7 0 5-3 8 0" stroke="url(#lg)" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".55"/></svg>
+    <span>Mirage <b>Playground</b></span>
+  </a>
+  <span class="ptag">22&nbsp;MB vision model · runs in your browser · nothing is uploaded</span>
+  <span class="grow"></span>
+  <span class="pstatus" id="pstatus" data-phase="idle"><i></i><span>Loading Mirage…</span></span>
+  <a class="plink" href="story.html">How it works</a>
+  <a class="plink" href="https://cactuscompute.com/blog/mirage" target="_blank" rel="noopener">Cactus ↗</a>
+  <button class="ptheme" id="ptheme" aria-label="Toggle dark mode">◐</button>
 </header>
 
-<main id="main">
+<main class="pgrid">
+  <!-- 1 · images -->
+  <aside class="pside" aria-label="Sample images">
+    <div class="pside-head">
+      <span class="plabel">1 · Image</span>
+      <select id="pcat" aria-label="Filter by category"><option value="">All</option></select>
+    </div>
+    <label class="pupload" id="pupload">
+      <input type="file" accept="image/*" hidden id="pfile">
+      <b>＋ Your own image</b><span>upload, drop or paste</span>
+    </label>
+    <div class="pthumbs" id="pthumbs"></div>
+  </aside>
 
-<!-- ===================== HERO ===================== -->
-<section class="hero" id="top">
-  <div class="wrap hero-grid">
-    <div>
-      <span class="eyebrow">An interactive tour · runs on your device</span>
-      <h1>A vision model you can <em>email</em>.</h1>
-      <p class="lede">
-        <b>Mirage</b> by Cactus Compute describes a scene, finds and outlines every object, reads text, links things to each other and fills in decision forms. It does all of that in one pass, from a <b>22&nbsp;MB</b> file.
-        This page runs the real model inside your browser tab with WebAssembly. Your images never leave your device.
-      </p>
-      <div class="hero-cta">
-        <a class="btn" href="#playground">Try it on your own photo</a>
-        <a class="btn ghost" href="#applications">32 applications →</a>
-        <a class="btn ghost" href="#act">See → Ask → Act</a>
-        <button class="btn ghost" id="hero-load">Load model (23&nbsp;MB, cached)</button>
-      </div>
-      <div class="stats">
-        <div class="stat"><b>51.3M</b><span>parameters</span></div>
-        <div class="stat"><b>21.6&nbsp;MB</b><span>2-bit weights file</span></div>
-        <div class="stat"><b>74&nbsp;ms</b><span>Galaxy S26 NPU, end to end</span></div>
-        <div class="stat"><b>7</b><span>description languages</span></div>
-      </div>
+  <!-- 2 · stage -->
+  <section class="pcenter" aria-label="Image">
+    <div class="pstage stage" id="pstage">
+      <img id="pimg" alt="">
+      <div class="pbusy" id="pbusy"><div class="spinner"></div><span>Running Mirage on your device…</span><div class="load-bar"><i></i></div></div>
     </div>
-    <figure class="hero-visual" style="margin:0">
-      <div class="stage" id="hero-stage"><img id="hero-img" alt=""></div>
-      <figcaption class="caption"><span id="hero-cap"></span><span class="hero-dots" id="hero-dots"></span></figcaption>
-    </figure>
-  </div>
-  <div class="wrap"><div class="scroll-cue">↓ Scroll to see what one small model can do</div></div>
-</section>
+    <div class="pmeta">
+      <div><b id="ptitle"></b> <span class="muted" id="pstory"></span></div>
+      <span class="ptime" id="ptime"></span>
+    </div>
+  </section>
 
-<!-- ===================== 1 · ONE PASS ===================== -->
-<section class="chapter" id="one-pass">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">01</span> One look</span>
-      <h2>One forward pass, a whole scene graph.</h2>
-      <p class="lede">Most on-device vision pipelines chain a captioner, a detector, a segmenter and an OCR engine. Mirage returns all of it as one JSON record: a small ontology of the image.</p>
-      <p>Each object comes with a box, a confidence, attributes and a mask. Objects that are one entity share an <code>id</code>, so two curtains of one window come back as a single thing. Relations point at those ids. Object names come from a language decoder, not from a fixed list of detector classes. That is why the model can say <i>“coffee maker”</i> or <i>“smoke plume”</i> without anyone defining those labels.</p>
-    </div>
-    <div id="explorer-main" class="reveal" style="margin-top:34px"></div>
-    <p class="small muted" style="margin-top:12px"><b>Nothing on this page is pre-computed.</b> Your browser downloads the 22&nbsp;MB model once (it is cached after that), and every box, mask, line of text and decision you see is computed right now on your device by Cactus’s WebAssembly engine. Each figure runs when it scrolls into view. Open the <b>JSON</b> tab to see the exact request and response. Every photo is AI-generated for this demo.</p>
-  </div>
-</section>
-
-<!-- ===================== 2 · SKILLS ===================== -->
-<section class="chapter" id="skills">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">02</span> What it can do</span>
-      <h2>Ten skills: eight from one 22&nbsp;MB file, two more with a language model.</h2>
-      <p class="lede">Pick a skill to jump straight to it. Skills 1–8 are Mirage alone. Skill 9 adds a small LLM that answers questions from Mirage’s record. Skill 10 adds Needle, which turns what Mirage sees into tool calls. Every demo shows real outputs, chosen to show both strengths and failures.</p>
-    </div>
-    <div class="skill-index" id="skill-index"></div>
-    <div id="skill-sections"></div>
-  </div>
-</section>
-
-<!-- ===================== 3 · APPLICATIONS ===================== -->
-<section class="chapter" id="applications">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">03</span> Applications</span>
-      <h2>Thirty-two jobs for a model that fits in an email.</h2>
-      <p class="lede">A model this small can run where cameras already are: meter cupboards, rooftops, pole cameras, phones, robots, field sensors. Many of these come from sustainability and energy research: meters, appliance labels, kilns, air-quality monitors and building energy waste. Others test different kinds of task.</p>
-      <p>Open any card and Mirage runs on it live. You get the full record, the decision form with its probabilities, questions to ask the LLM, and an action to try. Failures are left in on purpose.</p>
-    </div>
-    <div class="filters" id="filters" role="toolbar" aria-label="Filter applications"></div>
-    <div class="gallery" id="gallery"></div>
-  </div>
-</section>
-
-<dialog class="app-modal" id="app-modal" aria-labelledby="modal-title">
-  <div class="modal-head">
-    <div>
-      <span class="eyebrow" id="modal-cat"></span>
-      <h3 id="modal-title"></h3>
-      <p class="small muted" id="modal-story" style="margin:0;max-width:760px"></p>
-    </div>
-    <button class="x" id="modal-close" aria-label="Close">×</button>
-  </div>
-  <div id="modal-explorer"></div>
-  <div class="figure-foot" style="border-radius:0 0 18px 18px"><span class="small muted">Want to change the question?</span><span class="spacer"></span><button class="btn sm ghost" id="modal-pg">Open in playground →</button></div>
-</dialog>
-
-<!-- ===================== 4 · INSIDE ===================== -->
-<section class="chapter" id="inside">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">04</span> Inside the model</span>
-      <h2>How 51 million parameters do six jobs.</h2>
-      <p class="lede">A convolutional stem shrinks a 512&nbsp;px canvas to a 16&nbsp;×&nbsp;16 grid. An encoder turns that grid into image memory. Small heads propose boxes, masks and text crops. An 8-layer decoder writes the record. Click a block below to see its shapes, read from the released <code>config.json</code>.</p>
-    </div>
-    <div class="arch reveal" id="arch"></div>
-    <div class="arch-detail" id="arch-detail"><span class="muted">Click any block in the diagram.</span></div>
-
-    <div class="lab reveal" id="lab-hadamard">
-      <div class="lab-grid">
-        <div class="prose">
-          <span class="eyebrow">Trick 1 · HConvGLU</span>
-          <h3>Mixing 512 channels with three thin bands</h3>
-          <p>A dense feed-forward block at width 512 holds about 2.1M weights. Mirage swaps each one for an <b>HConvGLU</b>: a fixed Walsh–Hadamard transform, three <i>banded</i> matrices only 65 wide, a GELU gate, then the transform again. The band only touches nearby channels, but in the Hadamard domain “nearby” mixes everything. You get about 21× fewer parameters across the 28 mixers.</p>
-          <div class="math">u = Wx · a = B<sub>g</sub>u + b · v = B<sub>v</sub>u · y = W B<sub>o</sub>(GELU(a) ⊙ v)</div>
-          <p class="small muted" style="margin-top:10px">The benchmark runs a real HConvGLU forward pass on your GPU with WebGPU, using random weights, and checks it against a JavaScript reference.</p>
-        </div>
-        <div data-widget="hadamard"></div>
-      </div>
-    </div>
-
-    <div class="lab reveal" id="lab-quant">
-      <div class="lab-grid">
-        <div class="prose">
-          <span class="eyebrow">Trick 2 · Cactus Quants</span>
-          <h3>21.6&nbsp;MB: what 2-bit weights do</h3>
-          <p>At FP32, 51.3M parameters would take about 205&nbsp;MB. Mirage stores most matrices with <b>2 bits</b> per weight, using small codebooks: four levels per group, each with its own scale. The token embedding and the mHC routing matrices get 4 bits. The thin HConvGLU bands stay at FP16 because they are already tiny and do the most mixing per weight.</p>
-          <p>Try it: quantize a weight matrix and watch how much signal four levels can keep.</p>
-        </div>
-        <div data-widget="quant"></div>
-      </div>
-    </div>
-
-    <div class="lab reveal" id="lab-masks">
-      <div class="lab-grid">
-        <div class="prose">
-          <span class="eyebrow">Trick 3 · Shared prototypes</span>
-          <h3>32 maps, every object's mask</h3>
-          <p>Mirage does not predict a separate mask image for each object. It computes <b>32 prototype maps</b> once per image, at 128&nbsp;×&nbsp;128. Each object then needs only 32 numbers, read at its box centre. The mask is the weighted sum of the prototypes, passed through a sigmoid and cropped to the box. Asking for one more mask is nearly free.</p>
-          <div class="math">m<sub>k</sub>(p) = 1[p ∈ box<sub>k</sub>] · σ( Σ<sub>r=1..32</sub> a<sub>kr</sub> P<sub>pr</sub> )</div>
-        </div>
-        <div data-widget="masks"></div>
-      </div>
-    </div>
-
-    <div class="lab reveal" id="lab-heads">
-      <div class="lab-grid">
-        <div class="prose">
-          <span class="eyebrow">Trick 4 · Class-free detection</span>
-          <h3>Heatmaps, peaks, top-k</h3>
-          <p>The detector never names anything. On a 64&nbsp;×&nbsp;64 grid it predicts two centre heatmaps, one for objects and one for text, plus sizes and offsets. A 3&nbsp;×&nbsp;3 local-maximum filter and top-k keep up to 64 object boxes and 32 text boxes. The language decoder then writes names for those slots. That is why Mirage can call a thing a “tachometer” and not just an “object”.</p>
-        </div>
-        <div data-widget="heads"></div>
-      </div>
-    </div>
-
-    <div class="lab reveal" id="lab-ctc">
-      <div class="lab-grid">
-        <div class="prose">
-          <span class="eyebrow">Trick 5 · The reader</span>
-          <h3>Reading text with CTC over overlapping windows</h3>
-          <p>Each detected text crop is resized to 48&nbsp;px high. A small convolutional reader reads it through 320&nbsp;px windows that overlap by 96&nbsp;px, one frame every 4&nbsp;px. Greedy <b>CTC</b> picks a character or a <i>blank</i> for each frame, merges repeats, then drops the blanks. The alphabet is 306 Latin characters, so É, Ś and Ż are in, and ₹, Gujarati and Devanagari are out.</p>
-        </div>
-        <div data-widget="ctc"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== 5 · SPEED ===================== -->
-<section class="chapter" id="speed">
-  <div class="wrap two-col">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">05</span> Speed</span>
-      <h2>74&nbsp;ms on a phone NPU. And in your browser?</h2>
-      <p class="lede">Cactus reports 74&nbsp;ms end to end on a Samsung Galaxy S26 NPU and 107&nbsp;ms on its CPU. Here the same weights run in a single-threaded WebAssembly build. That is the most portable target there is, and also the slowest.</p>
-      <p>Press the button to time Mirage on this device. It runs a light request (objects and boxes only) and a full request (scene, masks, text, relations and reasoning), three times each. Most of the cost of a full request is decoding text: more objects mean more tokens.</p>
-      <p class="small">One engineering note: in Chrome, the first <code>cactus_describe</code> in a Web Worker took about 1.5&nbsp;s, but every later call in the same worker took about 6&nbsp;s. That held even on a fresh engine instance, and <code>cactus_reset</code> did not help. So this page uses each worker for <b>one call</b>, then replaces it with a warm spare that loads from Cache Storage in about 0.1&nbsp;s.</p>
-      <button class="btn" id="bench-btn">Benchmark this device</button>
-      <p class="small muted" id="bench-env" style="margin-top:14px"></p>
-    </div>
-    <div>
-      <div class="hbar-chart" id="speed-chart"></div>
-      <p class="tiny muted" style="margin-top:12px">S26 figures from the Mirage release post. The 77.5&nbsp;ms laptop CPU figure is the warm median from Cactus's structured-perception experiment. Browser numbers are measured live on your device and stay on it.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== 6 · ASK ===================== -->
-<section class="chapter" id="llm">
-  <div class="wrap two-col">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">06</span> Ask · eyes for a text model</span>
-      <h2>Give a blind LLM a scene graph.</h2>
-      <p class="lede">Mirage turns a photo into a small structured record. Any text model can then answer questions about the photo without seeing a single pixel. Here <b>Qwen3-0.6B</b>, the same model Cactus tested, runs <b>in your browser on WebGPU</b> and reads only that record.</p>
-      <p>The whole stack is 22&nbsp;MB of vision plus 570&nbsp;MB of language, and none of it leaves the device. It reads totals off receipts, PM2.5 values off monitors and doses off medicine labels, and counts detected bicycles. It also makes mistakes a bigger VLM would not. On our examples it counted 13 buses when Mirage had detected 2, and called the air “healthy” next to a screen reading UNHEALTHY.</p>
-      <p>Cactus measured this on 256 VQAv2 questions. The matched record beats another image’s record by 9 points (95% CI 4.9–13.2), so the JSON carries real visual information. The reasoning trace adds nothing reliable. “Number” and “other” questions stay hard.</p>
-      <div class="hbar-chart" id="vqa-chart" style="margin-top:22px"></div>
-      <p class="tiny muted" style="margin-top:10px">VQA consensus score out of 100, Qwen3-0.6B reading Mirage’s record. From Cactus’s structured-perception post.</p>
-    </div>
-    <div>
-      <div class="widget">
-        <h4>Ask any of the 32 images</h4>
-        <select id="qa-example" aria-label="Image to ask about" style="margin:6px 0 10px"></select>
-        <div class="stage" style="border-radius:10px;overflow:hidden;margin-bottom:12px;background:#000"><img id="qa-img" alt="" style="max-height:240px;object-fit:contain"></div>
-        <div id="qa-panel"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== 6b · ACT ===================== -->
-<section class="chapter" id="act">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">07</span> Act · from pixels to tool calls</span>
-      <h2>Mirage decides <i>whether</i>. Needle decides <i>how</i>.</h2>
-      <p class="lede">Cactus’s <b>Needle</b> is a 35&nbsp;MB tool-calling model that runs in the same WebAssembly engine as Mirage. Chain them and a camera becomes an agent: <i>see</i> the office is empty, <i>turn off</i> the lights. <i>Read</i> the receipt, <i>file</i> the expense. <i>Read</i> the medicine label, <i>set</i> the reminder. All of this happens in 57&nbsp;MB on the device.</p>
-      <p>The pattern that worked best in our tests has three steps. First, Mirage’s checks, detections and OCR form a visible <b>gate</b>. Second, the gate writes a short, direct request, quoting any text Needle needs to extract. Third, Needle returns a schema-valid call with a calibrated confidence, and withholds calls it doubts. A last <b>grounding check</b> blocks actions on things Mirage never saw, such as “pick up the apple” when no apple was detected.</p>
-    </div>
-    <div class="pipeline reveal" aria-hidden="true">
-      <div class="pnode"><b>Photo</b><span>camera · upload</span></div><i>→</i>
-      <div class="pnode hot"><b>Mirage</b><span>22 MB · see, read, check</span></div><i>→</i>
-      <div class="pnode"><b>Gate + request</b><span>evidence → instruction</span></div><i>→</i>
-      <div class="pnode hot2"><b>Needle</b><span>35 MB · tool call</span></div><i>→</i>
-      <div class="pnode"><b>Action</b><span>grounded, confident</span></div>
-    </div>
-    <div class="act-grid" id="act-grid"></div>
-    <p class="small muted" style="margin-top:14px">Press <b>Run see → act</b> to chain both models live on your device: Mirage first (about 1 s), then Needle (about 0.3 s, and a 35&nbsp;MB download the first time). Open <b>details</b> to edit the request and see Needle’s raw response. The tool schemas are written for this demo.</p>
-  </div>
-</section>
-
-<!-- ===================== 7 · PLAYGROUND ===================== -->
-<section class="chapter" id="playground">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">08</span> Try it yourself</span>
-      <h2>Your camera, your photos, your questions.</h2>
-      <p class="lede">Pick an example, drop in a photo, paste from the clipboard or turn on your webcam. Choose which sections to return, write a decision form, pick a language. Everything runs locally. The panel also writes the matching Python call for you.</p>
-    </div>
-    <div id="pg" style="margin-top:30px"></div>
-  </div>
-</section>
-
-<!-- ===================== 8 · DEPLOY ===================== -->
-<section class="chapter" id="deploy">
-  <div class="wrap two-col">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">09</span> Ship it</span>
-      <h2>Three lines in Python. One C call. One Web Worker.</h2>
-      <p class="lede">The same <code>mirage.cact</code> file runs on every target. Needle (tool calling), Whistle (speech) and Mirage can share one engine, with separate weights.</p>
-      <p>On first use the Python package downloads the engine and weights from pinned Hugging Face revisions and caches them. This page does the same in the browser: the 1.2&nbsp;MB <code>cactus.wasm</code> is SHA-256 checked, and both engine and weights go into the Cache Storage API.</p>
-      <p class="small"><a href="https://huggingface.co/Cactus-Compute/mirage">Weights (Apache-2.0)</a> · <a href="https://huggingface.co/Cactus-Compute/cactus">Engine binaries</a> · <a href="https://github.com/cactus-compute/cactus">Source</a> · <a href="https://cactuscompute.com/blog/mirage">Release post</a></p>
-    </div>
-    <div id="code"></div>
-  </div>
-</section>
-
-<!-- ===================== 9 · LIMITS ===================== -->
-<section class="chapter" id="limits">
-  <div class="wrap">
-    <div class="prose">
-      <span class="eyebrow"><span class="num">10</span> Honest limits</span>
-      <h2>What we saw go wrong.</h2>
-      <p class="lede">All of these come from the 32 examples on this page. A 51M-parameter model has real blind spots. Knowing them is how you decide where to deploy it.</p>
-    </div>
-    <div class="limits" id="limits-grid"></div>
-  </div>
-</section>
-
-<section class="closing">
-  <div class="wrap">
-    <h2>A model small enough to send as an attachment, now in your browser.</h2>
-    <div class="hero-cta">
-      <a class="btn" href="#playground">Open the playground</a>
-      <a class="btn ghost" href="https://cactuscompute.com/blog/mirage">Read the release post</a>
-      <a class="btn ghost" href="https://huggingface.co/Cactus-Compute/mirage">Hugging Face</a>
-    </div>
-  </div>
-</section>
+  <!-- 3 · task + output -->
+  <section class="ppanel" aria-label="Task">
+    <span class="plabel">2 · Task</span>
+    <div class="ptasks" id="ptasks" role="tablist"></div>
+    <p class="phint" id="phint"></p>
+    <div class="pbody" id="pbody"></div>
+    <details class="praw"><summary>Raw output</summary><pre class="json" id="praw"></pre></details>
+  </section>
 </main>
 
-<footer>
-  <div class="wrap cols">
-    <div>
-      <h5>About this page</h5>
-      <p>An unofficial, independent interactive explainer of <b>Mirage</b>, a model by <a href="https://cactuscompute.com">Cactus Compute</a> released under Apache-2.0. It is not affiliated with or endorsed by Cactus. The model and engine are loaded unmodified from their Hugging Face repositories. All example photos are AI-generated. Technical facts come from Cactus's public blog posts. Mistakes in the explanations are ours.</p>
-      <p>No analytics. Your images never leave your device.</p>
-    </div>
-    <div>
-      <h5>Cactus sources</h5>
-      <ul>
-        <li><a href="https://cactuscompute.com/blog/mirage">Mirage release</a></li>
-        <li><a href="https://cactuscompute.com/blog/hconvglu">HConvGLU</a></li>
-        <li><a href="https://cactuscompute.com/blog/instance-segmentation">Instance masks</a></li>
-        <li><a href="https://cactuscompute.com/blog/ocr-decoding">OCR decoding</a></li>
-        <li><a href="https://cactuscompute.com/blog/structured-perception">Structured perception</a></li>
-      </ul>
-    </div>
-    <div>
-      <h5>Model &amp; code</h5>
-      <ul>
-        <li><a href="https://huggingface.co/Cactus-Compute/mirage">Weights</a></li>
-        <li><a href="https://huggingface.co/Cactus-Compute/cactus">Engine (Wasm)</a></li>
-        <li><a href="https://github.com/cactus-compute/cactus">cactus-compute/cactus</a></li>
-      </ul>
-    </div>
-    <div>
-      <h5>Cite Mirage</h5>
-      <div class="bib">@misc{ndubuaku2026mirage,
-  title = {Mirage: VLM + OCR +
-    Detection + Segment +
-    Decide in 22 MB},
-  author = {Ndubuaku, Henry and
-    others},
-  year = {2026}, month = nov,
-  howpublished = {Cactus
-    Compute blog},
-  url = {https://cactuscompute.com/blog/mirage}
-}</div>
-    </div>
-  </div>
-</footer>
-<div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/play.js"></script>
 </body>
 </html>
