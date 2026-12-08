@@ -4,16 +4,25 @@ let worker = null;
 let nextId = 1;
 const pending = new Map();
 let everReady = false;
-let chain = Promise.resolve();
 
 // One call per worker: in Chrome the first cactus_describe in a worker is ~4x faster than
 // later ones (see mirage.worker.js). After each call we retire the worker and immediately
 // warm a fresh one from Cache Storage (~0.15 s), so the next call is fast too.
+// A spare that sits idle for more than a few seconds gets slow too (~1.5 s → ~7 s per call in Chrome
+// on macOS, probably a lower thread priority), so a spare older than SPARE_MS is replaced at call time.
+const SPARE_MS = 4000;
+let bornAt = 0;
 function retire() {
   if (!worker) return;
   worker.terminate();
   worker = null;
   getWorker().postMessage({ type: "load" });
+}
+function freshIfStale() {
+  if (worker && everReady && pending.size === 0 && performance.now() - bornAt > SPARE_MS) {
+    worker.terminate();
+    worker = null;
+  }
 }
 
 export const status = { phase: "idle", label: "", received: 0, total: 0, loadMs: 0, error: null };
@@ -24,6 +33,7 @@ export function onStatus(fn) { listeners.add(fn); fn({ ...status }); return () =
 function getWorker() {
   if (worker) return worker;
   worker = new Worker(new URL("./mirage.worker.js", import.meta.url));
+  bornAt = performance.now();
   const parts = {};
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
@@ -34,6 +44,7 @@ function getWorker() {
       Object.assign(status, { phase: "loading", label: data.label, received: r, total: Math.max(t, 23e6), cached: data.cached });
       emit();
     } else if (data.type === "ready") {
+      bornAt = performance.now();
       if (everReady) { if (status.phase === "loading") { status.phase = "ready"; emit(); } return; }
       everReady = true;
       Object.assign(status, { phase: "ready", loadMs: data.ms, error: null });
@@ -99,16 +110,28 @@ export function describe(source, opts = {}) {
   const run = () => new Promise((resolve, reject) => {
     const id = nextId++;
     if (status.phase === "idle") { status.phase = "loading"; emit(); }
+    freshIfStale();
     pending.set(id, { resolve, reject });
     getWorker().postMessage(
       { type: "describe", id, rgb, width, height, options: opts.options || {}, language: opts.language, keywords: opts.keywords },
       [rgb.buffer]
     );
   }).then((d) => ({ ...d, width, height }));
-  // serialize calls: each worker serves exactly one describe
-  const p = chain.then(run, run);
-  chain = p.catch(() => {});
-  return p;
+  // Calls run one at a time (each worker serves exactly one describe). Background calls
+  // (opts.background) wait until no foreground call is queued, so a new image never waits behind them.
+  return new Promise((resolve, reject) => {
+    queues[opts.background ? "lo" : "hi"].push(() => run().then(resolve, reject));
+    pump();
+  });
+}
+const queues = { hi: [], lo: [] };
+let busy = false;
+function pump() {
+  if (busy) return;
+  const job = queues.hi.shift() || queues.lo.shift();
+  if (!job) return;
+  busy = true;
+  job().finally(() => { busy = false; pump(); });
 }
 
 export const DEFAULT_OPTIONS = {

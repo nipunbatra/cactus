@@ -92,8 +92,12 @@ function analyse(ex) {
     const request = { options: mirage.DEFAULT_OPTIONS, language: ex.language || null, keywords: ex.keywords || null };
     const res = await mirage.describe(im, request);
     const formSpec = formFor(ex);
-    const f = await mirage.describe(im, { options: { sections: ["objects"], fields: ["bbox", "score"], form: formSpec } });
-    return { im, result: res.result, form: f.result.form, ms: res.ms, formMs: f.ms, request, formSpec, width: res.width, height: res.height };
+    const r = { im, result: res.result, form: null, ms: res.ms, formMs: 0, request, formSpec, width: res.width, height: res.height };
+    // The fixed-choice checks are a second Mirage pass; run it in the background so detect/segment/OCR show at once.
+    r.formReady = mirage.describe(im, { options: { sections: ["objects"], fields: ["bbox", "score"], form: formSpec }, background: true })
+      .then((f) => { r.form = f.result.form; r.formMs = f.ms; return r; });
+    r.formReady.catch(() => {});
+    return r;
   })();
   cache.set(ex.id, p);
   p.catch(() => cache.delete(ex.id));
@@ -145,6 +149,13 @@ function renderPanel() {
   if (!state.run) {
     body.innerHTML = `<div class="panswer empty">Mirage is looking at the image…</div>`;
     $("#praw").innerHTML = "";
+    return;
+  }
+  if (t.k !== "detect" && t.k !== "segment" && t.k !== "ocr" && t.k !== "describe" && !state.run.form) {
+    body.innerHTML = `<div class="panswer empty">Mirage is answering the fixed-choice checks…</div>`;
+    const run = state.run;
+    run.formReady.then(() => { if (state.run === run && state.task === t.k) renderPanel(); },
+      (e) => { if (state.run === run) body.innerHTML = `<div class="panswer">Mirage failed: ${esc(e.message)}</div>`; });
     return;
   }
   VIEWS[t.k](body, state.run);

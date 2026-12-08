@@ -262,7 +262,7 @@ export const EXAMPLES = [
     title: "Read my medicine label",
     story: "Accessibility: a blind or low-vision user points a phone at a bottle and hears the drug, the dose and the instructions — no network needed.",
     skills: ["ocr", "describe", "decide"],
-    form: { dose_mg: { type: "integer", minimum: 0, maximum: 1000 } },
+    form: { dose_mg: { enum: ["250", "325", "400", "500", "650", "1000"] } },
   },
 ];
 
