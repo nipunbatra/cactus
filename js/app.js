@@ -326,12 +326,11 @@ if (location.hash && !location.hash.startsWith("#app-")) {
   const setEx = async () => {
     const id = sel.value, img = $("#qa-img");
     img.src = `examples/${id}.jpg`;
-    $("#qa-panel").innerHTML = `<p class="small muted">Step 1: Mirage is reading this image on your device…</p>`;
+    $("#qa-panel").innerHTML = `<p class="small muted">Mirage is reading this image on your device…</p>`;
     try {
       const v = await runMirage(img, id);
       if (sel.value !== id) return;
       renderAsk($("#qa-panel"), { id, result: v.result, form: v.form });
-      $("#qa-panel").insertAdjacentHTML("afterbegin", `<p class="tiny muted" style="margin:0 0 8px">Step 1 done: Mirage read the image in ${Math.round(v.ms)} ms. Step 2: ask the LLM.</p>`);
     } catch (e) { $("#qa-panel").innerHTML = `<div class="callout">Mirage failed: ${esc(e.message)}</div>`; }
   };
   sel.addEventListener("change", setEx);

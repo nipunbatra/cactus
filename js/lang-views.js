@@ -1,6 +1,5 @@
 // ASK and ACT panels, shared by the explorer figures, the modal, the playground and their own sections.
 import { esc } from "./views.js";
-import { answer as ruleAnswer } from "./reader.js";
 import * as llm from "./llm-client.js";
 import * as needle from "./needle-client.js";
 import { ASK, ACT, actPlan, groundCheck, TOOLS } from "./agents.js";
@@ -36,55 +35,43 @@ function genericChips(r) {
 }
 
 /**
- * ASK panel, live only. ctx: { id, result, form }
+ * ASK panel, live only: a question-type dropdown, an editable question, the exact prompt, the answer.
+ * ctx: { id, result, form }
  */
 export function renderAsk(el, ctx) {
-  const own = ASK[ctx.id] || [];
-  const generic = genericChips(ctx.result);
+  const opts = [...(ASK[ctx.id] || []).map((q, i) => [`about this image: ${q}`, q]), ...genericChips(ctx.result)];
   const record = llm.recordText(ctx.result, ctx.form);
   el.innerHTML = `
-    <p class="small" style="margin:0 0 10px">Pick a question or write one. A <b>text-only</b> LLM runs on your GPU and answers from Mirage's record below. It never sees the pixels. A 0-parameter rule reader answers too, for comparison.</p>
-    ${own.length ? `<div class="tiny muted" style="margin-bottom:4px">For this image</div><div class="chips" style="gap:6px;margin-bottom:8px">${own.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
-    <div class="tiny muted" style="margin-bottom:4px">Different kinds of task</div>
-    <div class="chips" style="gap:6px">${generic.map(([k, q]) => `<button class="chip" data-q="${esc(q)}"><span class="tag" style="padding:2px 5px">${k}</span>${esc(q)}</button>`).join("")}</div>
-    <form data-form style="display:flex;gap:6px;margin-top:10px"><input type="text" data-input placeholder="Or ask anything about this photo…" aria-label="Your question"><button class="btn sm">Ask</button></form>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      <select data-model style="width:auto;font-size:12.5px" aria-label="Language model">${llm.MODEL_CHOICES.map(([k, l]) => `<option value="${k}" ${k === defaultKey ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <span class="tiny muted" data-note>${esc(llmLoadNote())}</span>
-    </div>
-    <div class="load-bar" data-bar style="margin-top:6px;${llm.status.phase === "loading" ? "" : "display:none"}"><i></i></div>
-    <div class="qa-log" data-log style="max-height:none;margin-top:12px"></div>
-    <details style="margin-top:10px"><summary class="small">Under the hood: the record the LLM reads (≈${llm.approxTokens(record)} tokens)</summary><pre class="json" style="white-space:pre-wrap;max-height:260px">${esc(record)}</pre></details>`;
-  const note = el.querySelector("[data-note]"), bar = el.querySelector("[data-bar]");
-  const unsub = llm.onStatus((s) => {
-    if (!el.isConnected) return unsub();
-    note.textContent = llmLoadNote();
-    bar.style.display = s.phase === "loading" ? "" : "none";
-    if (s.total) bar.firstElementChild.style.width = `${(s.loaded / s.total) * 100}%`;
-  });
-  const sel = el.querySelector("[data-model]");
-  sel.addEventListener("change", () => (defaultKey = sel.value));
-  const log = el.querySelector("[data-log]");
-  const ask = async (q) => {
-    const key = sel.value;
-    const msgs = llm.messagesFor(record, q, key);
-    const rule = ruleAnswer(q, ctx.result);
-    log.insertAdjacentHTML("afterbegin", `<div class="qa-item"><div class="qa-q">${esc(q)}</div><div class="qa-a" data-ans><span class="muted">${llm.status.phase === "ready" ? "thinking…" : "loading the model, then thinking…"}</span></div>
-      <div class="qa-a rule">${esc(rule.text)}<small>0-parameter rules · ${esc(rule.why)}</small></div>
-      <details class="hood"><summary class="tiny">under the hood</summary><div data-stats class="tiny mono"></div><pre class="json" style="white-space:pre-wrap;max-height:220px">${esc(msgs.map((m) => `<${m.role}>\n${m.content}`).join("\n\n"))}</pre></details></div>`);
-    const item = log.firstElementChild, target = item.querySelector("[data-ans]");
-    try {
-      const res = await llm.chat(key, msgs, { onToken: (t) => (target.innerHTML = `<b>${esc(t)}</b>`) });
-      target.innerHTML = `<b>${esc(res.text)}</b><small>${esc(res.model)} · ${sec(res.ms)} on your ${res.device === "webgpu" ? "GPU" : "CPU"}</small>`;
-      item.querySelector("[data-stats]").innerHTML = `model ${esc(res.model)} · ${res.device}/${res.dtype}<br>prompt ${res.promptTokens} tokens · generated ${res.newTokens} · first token ${sec(res.ttft)} · total ${sec(res.ms)} · ${(res.newTokens / Math.max(0.001, (res.ms - res.ttft) / 1000)).toFixed(0)} tok/s<br>greedy decoding, max 64 new tokens`;
-    } catch (e) { target.innerHTML = `<span class="muted">LLM error: ${esc(e.message)}</span>`; }
-  };
-  el.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.q)));
-  el.querySelector("[data-form]").addEventListener("submit", (e) => {
+    <div class="ask-simple">
+      <select data-type aria-label="Question type">${opts.map(([k, q], i) => `<option value="${i}">${esc(k)}</option>`).join("")}</select>
+      <form data-form class="ask-row"><textarea data-input rows="2" aria-label="Your question"></textarea><button class="btn sm">Ask</button></form>
+      <div class="ask-label">Prompt</div>
+      <pre class="json ask-prompt" data-prompt></pre>
+      <div class="ask-label">Answer</div>
+      <div class="ask-answer" data-ans><span class="muted">Press Ask.</span></div>
+    </div>`;
+  const $q = (s) => el.querySelector(s);
+  const inp = $q("[data-input]"), type = $q("[data-type]"), pre = $q("[data-prompt]"), ans = $q("[data-ans]");
+  const msgs = () => llm.messagesFor(record, inp.value.trim(), defaultKey);
+  const showPrompt = () => (pre.textContent = msgs().map((m) => `<${m.role}>\n${m.content}`).join("\n\n"));
+  const pick = () => { inp.value = opts[+type.value][1]; showPrompt(); ans.innerHTML = `<span class="muted">Press Ask.</span>`; };
+  type.addEventListener("change", pick);
+  inp.addEventListener("input", showPrompt);
+  pick();
+  let unsub = null;
+  $q("[data-form]").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const inp = el.querySelector("[data-input]");
-    if (inp.value.trim()) ask(inp.value.trim());
-    inp.value = "";
+    if (!inp.value.trim()) return;
+    const btn = $q("[data-form] button");
+    btn.disabled = true;
+    unsub?.();
+    unsub = llm.onStatus((s) => { if (s.phase === "loading") ans.innerHTML = `<span class="muted">${esc(llmLoadNote())}</span>`; });
+    ans.innerHTML = `<span class="muted">${llm.status.phase === "ready" ? "thinking…" : esc(llmLoadNote())}</span>`;
+    try {
+      const res = await llm.chat(defaultKey, msgs(), { onToken: (t) => (ans.textContent = t) });
+      ans.innerHTML = `${esc(res.text)}<small>${esc(res.model)} · ${sec(res.ms)} on your ${res.device === "webgpu" ? "GPU" : "CPU"}</small>`;
+    } catch (err) { ans.innerHTML = `<span class="muted">error: ${esc(err.message)}</span>`; }
+    unsub?.(); unsub = null; btn.disabled = false;
   });
 }
 

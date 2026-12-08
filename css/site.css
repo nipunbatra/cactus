@@ -419,3 +419,12 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 details.hood { justify-self: start; } details.hood summary { cursor: pointer; color: var(--ink-3); }
 .act-call .btn { padding: 5px 11px; font-size: 12.5px; }
 .act-gate code { font-size: 11.5px; }
+
+/* Ask: minimal */
+.ask-simple select { width: 100%; margin-bottom: 8px; }
+.ask-row { display: flex; gap: 6px; align-items: stretch; }
+.ask-row textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 14px; }
+.ask-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 12px 0 4px; }
+.ask-prompt { white-space: pre-wrap; max-height: 200px; overflow: auto; font-size: 11.5px; margin: 0; }
+.ask-answer { font-size: 15px; font-weight: 500; min-height: 1.4em; }
+.ask-answer small { display: block; font-weight: 400; font-size: 11.5px; color: var(--ink-3); margin-top: 4px; }
