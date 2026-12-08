@@ -10,9 +10,11 @@ export const MODELS = {
 };
 
 let cur = null; // { key, tok, model, device, dtype }
+let safe = false; // true: never use fp16 arithmetic (set after a garbled q4f16 answer on this GPU)
 
 async function pickDevice() {
   try {
+    if (safe) return { device: navigator.gpu && (await navigator.gpu.requestAdapter()) ? "webgpu" : "wasm", dtype: "q4" };
     if (!navigator.gpu) return { device: "wasm", dtype: "q4" };
     const a = await navigator.gpu.requestAdapter();
     if (!a) return { device: "wasm", dtype: "q4" };
@@ -22,6 +24,7 @@ async function pickDevice() {
 
 async function load(key) {
   if (cur?.key === key) return cur;
+  if (cur) { try { await cur.model.dispose(); } catch {} cur = null; }
   const spec = MODELS[key];
   if (!spec) throw new Error(`Unknown model ${key}`);
   const { device, dtype } = await pickDevice();
@@ -42,7 +45,23 @@ async function load(key) {
   return cur;
 }
 
-async function generate({ id, key, messages, maxTokens }) {
+// Half-precision (q4f16) kernels overflow on some GPUs and the model emits one token over and over
+// ("#index #index …", "**u **u …"). Detect that, switch this browser to full-precision q4, and re-ask.
+const degenerate = (s) => {
+  const w = s.split(/\s+/).filter(Boolean);
+  if (/(\S{1,12})(\s+\1){5,}/.test(s)) return true;
+  if (w.length >= 8) { const m = new Map(); for (const x of w) m.set(x, (m.get(x) || 0) + 1); if (Math.max(...m.values()) / w.length > 0.5) return true; }
+  return false;
+};
+
+async function generate(data) {
+  const r = await generateOnce(data);
+  // The client restarts a fresh worker in full precision (frees the GPU/Wasm memory) and re-asks.
+  if (degenerate(r.text) && r.dtype === "q4f16") self.postMessage({ type: "safe-mode", id: data.id, garbled: r.text });
+  else self.postMessage({ type: "result", id: data.id, ...r });
+}
+
+async function generateOnce({ id, key, messages, maxTokens }) {
   const { tok, model, device, dtype } = await load(key);
   const spec = MODELS[key];
   const inputs = tok.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true, enable_thinking: false });
@@ -61,7 +80,7 @@ async function generate({ id, key, messages, maxTokens }) {
   });
   await model.generate({ ...inputs, max_new_tokens: maxTokens || 64, do_sample: false, streamer });
   const ms = performance.now() - t0;
-  self.postMessage({ type: "result", id, text: clean(text), ms, ttft: first ? first - t0 : ms, promptTokens, newTokens: n, model: spec.label, device, dtype });
+  return { text: clean(text), ms, ttft: first ? first - t0 : ms, promptTokens, newTokens: n, model: spec.label, device, dtype };
 }
 
 // Qwen3 may still emit an (empty) think block; drop it.
@@ -71,7 +90,8 @@ let q = Promise.resolve();
 self.onmessage = ({ data }) => {
   q = q.then(async () => {
     try {
-      if (data.type === "load") await load(data.key);
+      if (data.type === "safe") safe = true;
+      else if (data.type === "load") await load(data.key);
       else if (data.type === "generate") await generate(data);
     } catch (e) {
       self.postMessage({ type: "error", id: data.id, message: String(e?.message || e) });

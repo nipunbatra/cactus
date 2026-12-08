@@ -270,7 +270,7 @@ const VIEWS = {
       try {
         const res = await llm.chat(LLM_KEY, m, { onToken: (t) => { ans.className = "panswer"; ans.textContent = t; } });
         ans.className = "panswer";
-        ans.innerHTML = `${esc(res.text)}<small>${esc(res.model)} · ${sec(res.ms)} on your ${res.device === "webgpu" ? "GPU" : "CPU"} · ${res.promptTokens} prompt tokens → ${res.newTokens} new</small>`;
+        ans.innerHTML = `${esc(res.text)}<small>${esc(res.model)} ${esc(res.dtype)} · ${sec(res.ms)} on your ${res.device === "webgpu" ? "GPU" : "CPU"}${res.retried ? " · retried in full precision" : ""} · ${res.promptTokens} prompt tokens → ${res.newTokens} new</small>`;
         raw({ prompt: m, answer: res.text, stats: { model: res.model, device: res.device, dtype: res.dtype, promptTokens: res.promptTokens, newTokens: res.newTokens, firstTokenMs: Math.round(res.ttft), totalMs: Math.round(res.ms) } });
       } catch (err) { ans.textContent = `LLM error: ${err.message}`; }
       unsub(); btn.disabled = false;

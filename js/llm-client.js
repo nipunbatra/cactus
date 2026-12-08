@@ -16,21 +16,36 @@ const pending = new Map();
 function getWorker() {
   if (worker) return worker;
   worker = new Worker(new URL("./llm.worker.js", import.meta.url), { type: "module" });
+  if (safeMode()) worker.postMessage({ type: "safe" });
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") { Object.assign(status, { phase: "loading", loaded: data.loaded, total: data.total }); emit(); }
     else if (data.type === "ready") { Object.assign(status, { phase: "ready", key: data.key, device: data.device, dtype: data.dtype, label: data.label, loadMs: data.ms, error: null }); emit(); }
     else if (data.type === "token") pending.get(data.id)?.onToken?.(data.text);
+    else if (data.type === "safe-mode") {
+      // Garbled q4f16 output: this GPU mishandles fp16. Restart in full precision and re-ask everything pending.
+      try { localStorage.setItem("llm-safe", "1"); } catch {}
+      const key = status.key;
+      worker.terminate(); worker = null;
+      Object.assign(status, { phase: "loading", loaded: 0, total: 0, safe: true }); emit();
+      for (const [id, p] of pending) {
+        p.retried = true;
+        if (id === data.id) p.onToken?.("That answer came out garbled: this GPU mishandles half-precision maths. Reloading the model in full precision (about 920 MB, once) and asking again…");
+        getWorker().postMessage({ type: "generate", id, key, messages: p.messages, maxTokens: p.maxTokens });
+      }
+    }
     else if (data.type === "result" || data.type === "error") {
       const p = pending.get(data.id);
       if (data.type === "error" && !p) { Object.assign(status, { phase: "error", error: data.message }); emit(); return; }
       pending.delete(data.id);
       if (status.phase === "running") { status.phase = "ready"; emit(); }
-      data.type === "error" ? p.reject(new Error(data.message)) : p.resolve(data);
+      data.type === "error" ? p.reject(new Error(data.message)) : p.resolve({ ...data, retried: p.retried || false });
     }
   };
   worker.onerror = (e) => { Object.assign(status, { phase: "error", error: e.message || "LLM worker failed" }); emit(); };
   return worker;
 }
+
+const safeMode = () => { try { return localStorage.getItem("llm-safe") === "1"; } catch { return false; } };
 
 export function load(key) {
   if (status.key === key && status.phase !== "error" && status.phase !== "idle") return;
@@ -43,7 +58,7 @@ export function chat(key, messages, { onToken, maxTokens = 64 } = {}) {
   const id = nextId++;
   if (status.key !== key) load(key);
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject, onToken });
+    pending.set(id, { resolve, reject, onToken, messages, maxTokens });
     getWorker().postMessage({ type: "generate", id, key, messages, maxTokens });
     if (status.phase === "ready") { status.phase = "running"; emit(); }
   });
